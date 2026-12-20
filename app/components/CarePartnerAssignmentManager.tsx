@@ -16,6 +16,9 @@ export default function CarePartnerAssignmentManager() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [ending, setEnding] = useState<{ assignment: Assignment; status: "completed" | "revoked" } | null>(null);
+  const [endReason, setEndReason] = useState("");
+  const [endError, setEndError] = useState("");
   const [relationshipId, setRelationshipId] = useState("");
   const [animalId, setAnimalId] = useState("");
   const [purpose, setPurpose] = useState("");
@@ -50,16 +53,20 @@ export default function CarePartnerAssignmentManager() {
     finally { setBusy(false); }
   }
 
-  async function end(assignment: Assignment, status: "completed" | "revoked") {
-    const reason = window.prompt(status === "completed" ? "Why is this assignment complete?" : "Why is this access being revoked?");
-    if (!reason) return;
+  async function end() {
+    if (!ending || busy || endReason.trim().length < 10) return;
+    const { assignment, status } = ending;
+    const reason = endReason.trim();
+    setEndError("");
     setBusy(true); setError(""); setMessage("");
     try {
       const response = await fetch("/api/care-partner/assignments", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ assignmentId: assignment.id, status, reason }) });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Assignment could not be updated.");
-      setMessage("The assignment was ended. Its audit history was preserved."); await load();
-    } catch (e) { setError(e instanceof Error ? e.message : "Assignment could not be updated."); }
+      setEnding(null); setEndReason("");
+      setMessage("The assignment was ended. Its audit history was preserved.");
+      await load().catch(() => setError("The assignment ended. Refresh to load its current status."));
+    } catch (e) { setEndError(e instanceof Error ? e.message : "Assignment could not be updated."); }
     finally { setBusy(false); }
   }
 
@@ -94,7 +101,7 @@ export default function CarePartnerAssignmentManager() {
         <button disabled={busy || data.relationships.length === 0} style={buttonStyle}>{busy ? "Saving…" : "Create time-limited assignment"}</button>
       </form>
       <h2 style={{ margin: "28px 0 12px", color: COLORS.navy }}>Assignment history</h2>
-      <div style={{ display: "grid", gap: 10 }}>{data.assignments.length === 0 ? <p style={{ color: COLORS.muted }}>No Care Partner animal assignments yet.</p> : data.assignments.map((a) => <article key={a.id} style={{ padding: 16, background: COLORS.white, border: `1px solid ${COLORS.border}` }}><strong style={{ color: COLORS.navy }}>{a.animal_name} · {a.care_partner_name}</strong><p style={{ color: COLORS.muted, margin: "6px 0" }}>{a.purpose}</p><p style={{ color: COLORS.muted, margin: "6px 0", fontSize: 12 }}>Status: {a.status} · Expires {new Date(a.expires_at).toLocaleString()}</p>{a.status === "expired" ? <p style={{ margin: "7px 0", color: COLORS.coral, fontSize: 12, fontWeight: 800 }}>Access ended automatically. Create a new assignment to renew access with fresh authorization and permissions.</p> : null}<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{a.can_add_care_notes ? <button disabled={busy} onClick={() => viewNotes(a)} style={secondaryButton}>View Care Partner notes</button> : null}{a.status === "active" ? <><button disabled={busy} onClick={() => end(a, "completed")} style={secondaryButton}>Mark complete</button><button disabled={busy} onClick={() => end(a, "revoked")} style={secondaryButton}>Revoke access</button></> : null}</div></article>)}</div>
+      <div style={{ display: "grid", gap: 10 }}>{data.assignments.length === 0 ? <p style={{ color: COLORS.muted }}>No Care Partner animal assignments yet.</p> : data.assignments.map((a) => <article key={a.id} style={{ padding: 16, background: COLORS.white, border: `1px solid ${COLORS.border}` }}><strong style={{ color: COLORS.navy }}>{a.animal_name} · {a.care_partner_name}</strong><p style={{ color: COLORS.muted, margin: "6px 0" }}>{a.purpose}</p><p style={{ color: COLORS.muted, margin: "6px 0", fontSize: 12 }}>Status: {a.status} · Expires {new Date(a.expires_at).toLocaleString()}</p>{a.status === "expired" ? <p style={{ margin: "7px 0", color: COLORS.coral, fontSize: 12, fontWeight: 800 }}>Access ended automatically. Create a new assignment to renew access with fresh authorization and permissions.</p> : null}<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{a.can_add_care_notes ? <button disabled={busy} onClick={() => viewNotes(a)} style={secondaryButton}>View Care Partner notes</button> : null}{a.status === "active" ? <><button disabled={busy} onClick={() => setEnding({ assignment: a, status: "completed" })} style={secondaryButton}>Mark complete</button><button disabled={busy} onClick={() => setEnding({ assignment: a, status: "revoked" })} style={secondaryButton}>Revoke access</button></> : null}</div>{ending?.assignment.id === a.id && <form onSubmit={(event) => { event.preventDefault(); void end(); }} style={{ display: "grid", gap: 8, marginTop: 12 }}><label style={labelStyle}>{ending.status === "revoked" ? "Reason for revoking access" : "Reason for completing assignment"}<textarea required maxLength={2000} value={endReason} onChange={(event) => setEndReason(event.target.value)} style={inputStyle} /></label>{endError && <p role="alert">{endError}</p>}<div style={{ display: "flex", gap: 8 }}><button type="submit" disabled={busy || endReason.trim().length < 10} style={buttonStyle}>{ending.status === "revoked" ? "Confirm revocation" : "Confirm completion"}</button><button type="button" disabled={busy} onClick={() => { setEnding(null); setEndReason(""); setEndError(""); }} style={secondaryButton}>Cancel</button></div></form>}</article>)}</div>
       <section style={{ marginTop: 20, padding: 18, background: "#F4F7FA", border: `1px solid ${COLORS.border}` }}><h2 style={{ margin: "0 0 10px", color: COLORS.navy }}>Assignment audit history</h2><label style={labelStyle}>Choose an assignment<select value={auditAssignmentId} onChange={(event) => setAuditAssignmentId(event.target.value)} style={inputStyle}><option value="">Select an assignment</option>{data.assignments.map((assignment) => <option key={assignment.id} value={assignment.id}>{assignment.animal_name} · {assignment.care_partner_name} · {assignment.status}</option>)}</select></label>{auditAssignmentId ? <div style={{ marginTop: 14 }}><CarePartnerAssignmentAudit assignmentId={auditAssignmentId} /></div> : null}</section>
       {viewingNotesFor ? <section style={{ marginTop: 20, padding: 18, background: COLORS.mint, border: `1px solid ${COLORS.border}` }}><h2 style={{ margin: "0 0 12px", color: COLORS.navy }}>Care notes: {viewingNotesFor}</h2>{careNotes.length === 0 ? <p style={{ color: COLORS.muted }}>No Care Partner notes have been added.</p> : careNotes.map((note) => <article key={note.id} style={{ marginTop: 9, padding: 14, background: COLORS.white, border: `1px solid ${COLORS.border}` }}><strong style={{ color: COLORS.navy }}>{note.note_type.split("_").join(" ")}</strong><p style={{ color: COLORS.muted, whiteSpace: "pre-wrap" }}>{note.note_text}</p><small style={{ color: COLORS.muted }}>Observed {new Date(note.observed_at).toLocaleString()} · Added by {note.created_by_email}</small></article>)}</section> : null}
     </> : null}
