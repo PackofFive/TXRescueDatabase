@@ -8,11 +8,9 @@
 // environment without your Cloudflare environment variables. A top-level
 // throw here would fail the build itself. See README.md for setup.
 
-const FROM_ADDRESS = "TX Animal Rescue Database <onboarding@resend.dev>";
-// ^ onboarding@resend.dev works immediately with no setup, for getting
-// started. Once you verify your own domain in the Resend dashboard, swap
-// this to something like "TX Animal Rescue Database <noreply@yourdomain.org>"
-// for better deliverability and a more trustworthy sender name.
+const FROM_ADDRESS =
+  process.env.RESEND_FROM_ADDRESS?.trim() ||
+  "Pack of Five <no-reply@mail.packoffive.org>";
 
 export async function sendClaimVerificationEmail(
   to: string,
