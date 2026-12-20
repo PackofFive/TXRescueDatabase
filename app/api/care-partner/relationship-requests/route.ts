@@ -1,103 +1,99 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { AuthError, requireEffectiveOrg } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { isRescueManagerOrganization, isShelterExpressOrganization } from "@/lib/organization-types";
-import { carePartnerAccessLevel, canManageCarePartnerRelationships } from "@/lib/care-partner-access";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
 
-async function requireVerifiedCarePartner(requireManager = false) {
-  const session = await getSession();
-  if (!session || session.status !== "approved" || !session.orgId) return null;
-  const rows = await sql`
-    select organization.id
-    from organization_memberships membership
-    join organizations organization on organization.id = membership.org_id
-    where membership.user_id = ${session.id}::uuid
-      and membership.org_id = ${session.orgId}::uuid
-      and membership.status = 'active'
-      and organization.archived_at is null
-      and organization.org_type = 'Veterinary / Care Partner'
-      and organization.care_partner_review_status = 'verified'
-    limit 1
-  `;
-  if (!rows[0]) return null;
-  const accessLevel = await carePartnerAccessLevel(session.id, session.orgId, session.role === "admin");
-  if (!accessLevel || (requireManager && !canManageCarePartnerRelationships(accessLevel))) return null;
-  return { session, accessLevel };
+async function requireReviewer() {
+  const { session, orgId } = await requireEffectiveOrg();
+  const [org] = await sql`select org_type from organizations where id = ${orgId}::uuid and archived_at is null`;
+  if (!org || (!isRescueManagerOrganization(org.org_type) && !isShelterExpressOrganization(org.org_type))) {
+    throw new AuthError("Rescue or shelter access required.", 403);
+  }
+  if (session.role !== "admin") {
+    const [member] = await sql`
+      select 1 from organization_memberships
+      where user_id = ${session.id}::uuid and org_id = ${orgId}::uuid
+        and status = 'active' and access_level in ('owner', 'administrator')
+    `;
+    if (!member) throw new AuthError("Owner or administrator access is required.", 403);
+  }
+  return { session, orgId };
 }
 
 export async function GET() {
-  const access = await requireVerifiedCarePartner();
-  if (!access) return NextResponse.json({ error: "Verified Care Partner access required." }, { status: 403 });
-  const { session } = access;
-  const rows = await sql`
-    select relationship.id, relationship.partner_org_id, relationship.status,
-      relationship.request_message, relationship.created_at, relationship.updated_at,
-      organization.name as partner_name, organization.org_type as partner_type,
-      organization.city, organization.county, organization.state
-    from care_partner_relationships relationship
-    join organizations organization on organization.id = relationship.partner_org_id
-    where relationship.care_partner_org_id = ${session.orgId}::uuid
-    order by case relationship.status when 'requested' then 0 when 'active' then 1 else 2 end,
-      relationship.updated_at desc
-  `;
-  return NextResponse.json({ relationships: rows }, { headers: { "Cache-Control": "no-store" } });
+  try {
+    const { orgId } = await requireReviewer();
+    const relationships = await sql`
+      select r.id, r.status, r.request_message, r.created_at, r.updated_at, r.reviewed_at,
+        p.id as care_partner_org_id, p.name as care_partner_name,
+        p.care_partner_category, p.care_partner_services, p.care_partner_review_status
+      from care_partner_relationships r join organizations p on p.id = r.care_partner_org_id
+      where r.partner_org_id = ${orgId}::uuid
+      order by case r.status when 'requested' then 0 when 'active' then 1 else 2 end, r.updated_at desc
+    `;
+    return NextResponse.json({ relationships }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    if (error instanceof AuthError) return NextResponse.json({ error: error.message }, { status: error.status });
+    return NextResponse.json({ error: "Care Partner requests could not be loaded." }, { status: 500 });
+  }
 }
 
+const actions = new Map([
+  ["approve", { from: ["requested"], to: "active", event: "relationship_approved" }],
+  ["decline", { from: ["requested"], to: "declined", event: "relationship_declined" }],
+  ["suspend", { from: ["active"], to: "suspended", event: "relationship_suspended" }],
+  ["reactivate", { from: ["suspended"], to: "active", event: "relationship_reactivated" }],
+  ["end", { from: ["active", "suspended"], to: "ended", event: "relationship_ended" }],
+]);
+
 export async function POST(req: NextRequest) {
-  const origin = req.headers.get("origin");
-  if (origin && origin !== req.nextUrl.origin) return NextResponse.json({ error: "Request rejected." }, { status: 403 });
-  const access = await requireVerifiedCarePartner(true);
-  if (!access) return NextResponse.json({ error: "Care Partner owner or administrator access is required to request relationships." }, { status: 403 });
-  const { session } = access;
-  const body = await req.json().catch(() => null);
-  const partnerOrgId = typeof body?.partnerOrgId === "string" ? body.partnerOrgId.trim() : "";
-  const message = typeof body?.message === "string" ? body.message.trim().slice(0, 2000) : "";
-  if (!partnerOrgId || message.length < 20) return NextResponse.json({ error: "Choose an organization and include a request message of at least 20 characters." }, { status: 400 });
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(partnerOrgId)) return NextResponse.json({ error: "Choose a valid organization." }, { status: 400 });
-
-  const partnerRows = await sql`select id, org_type from organizations where id = ${partnerOrgId}::uuid and archived_at is null limit 1`;
-  const partner = partnerRows[0];
-  if (!partner || (!isRescueManagerOrganization(partner.org_type) && !isShelterExpressOrganization(partner.org_type))) {
-    return NextResponse.json({ error: "Care Partner relationships may currently be requested only with rescues and shelters." }, { status: 400 });
-  }
-  if (partnerOrgId === session.orgId) return NextResponse.json({ error: "An organization cannot request a relationship with itself." }, { status: 400 });
-
-  const pendingRows = await sql`select count(*)::int as count from care_partner_relationships where care_partner_org_id = ${session.orgId}::uuid and status = 'requested'`;
-  if (Number(pendingRows[0]?.count ?? 0) >= 25) return NextResponse.json({ error: "This Care Partner already has 25 pending requests. Wait for organizations to review them before sending more." }, { status: 429 });
-  const previousRows = await sql`select status from care_partner_relationships where care_partner_org_id = ${session.orgId}::uuid and partner_org_id = ${partnerOrgId}::uuid limit 1`;
-  const previousStatus = previousRows[0]?.status ? String(previousRows[0].status) : null;
-
-  const rows = await sql`
-    with relationship as (
-      insert into care_partner_relationships (
-        care_partner_org_id, partner_org_id, status, request_message, requested_by,
-        reviewed_by, reviewed_at, started_at, ended_at, updated_at
-      ) values (
-        ${session.orgId}::uuid, ${partnerOrgId}::uuid, 'requested', ${message}, ${session.id}::uuid,
-        null, null, null, null, now()
+  try {
+    const origin = req.headers.get("origin");
+    if (origin && origin !== req.nextUrl.origin) return NextResponse.json({ error: "Request rejected." }, { status: 403 });
+    const { session, orgId } = await requireReviewer();
+    const body = await req.json().catch(() => null);
+    const id = typeof body?.relationshipId === "string" ? body.relationshipId.trim() : "";
+    const action = actions.get(body?.action);
+    const note = typeof body?.note === "string" ? body.note.trim().slice(0, 2000) : "";
+    if (!action || note.length < 10 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      return NextResponse.json({ error: "Choose a relationship action and include a private decision note of at least 10 characters." }, { status: 400 });
+    }
+    const [current] = await sql`select status from care_partner_relationships where id = ${id}::uuid and partner_org_id = ${orgId}::uuid`;
+    if (!current || !action.from.includes(current.status)) {
+      return NextResponse.json({ error: "That relationship action is no longer available." }, { status: 409 });
+    }
+    const [result] = await sql`
+      with changed as (
+        update care_partner_relationships r
+        set status = ${action.to}, reviewed_by = ${session.id}::uuid, reviewed_at = now(), updated_at = now(),
+          started_at = case when ${action.to} = 'active' then coalesce(r.started_at, now()) else r.started_at end,
+          ended_at = case when ${action.to} in ('declined','ended') then now() else r.ended_at end
+        from organizations p
+        where r.id = ${id}::uuid and r.partner_org_id = ${orgId}::uuid and r.status = ${current.status}
+          and p.id = r.care_partner_org_id and p.archived_at is null
+          and (${action.to} <> 'active' or p.care_partner_review_status = 'verified')
+        returning r.id
+      ), recorded as (
+        insert into care_partner_relationship_events (relationship_id, event_type, old_status, new_status, note, actor_user_id)
+        select id, ${action.event}, ${current.status}, ${action.to}, ${note}, ${session.id}::uuid from changed
+      ), revoked as (
+        update care_partner_animal_assignments a
+        set status = 'revoked', ended_by = ${session.id}::uuid, ended_at = now(), updated_at = now(), end_reason = ${note}
+        where a.relationship_id in (select id from changed) and a.status = 'active' and ${action.to} in ('suspended','ended')
+        returning a.id
+      ), audit as (
+        insert into care_partner_animal_assignment_events (assignment_id, event_type, old_status, new_status, note, actor_user_id)
+        select id, 'assignment_revoked_relationship_closed', 'active', 'revoked', ${note}, ${session.id}::uuid from revoked
       )
-      on conflict (care_partner_org_id, partner_org_id) do update
-        set status = 'requested', request_message = excluded.request_message,
-            requested_by = excluded.requested_by, reviewed_by = null, reviewed_at = null,
-            started_at = null, ended_at = null, updated_at = now()
-        where care_partner_relationships.status in ('declined', 'ended')
-      returning id
-    )
-    insert into care_partner_relationship_events (
-      relationship_id, event_type, old_status, new_status, note, actor_user_id
-    )
-    select id, 'relationship_requested', ${previousStatus}, 'requested', ${message}, ${session.id}::uuid
-    from relationship
-    returning relationship_id
-  `;
-
-  if (!rows[0]) {
-    const existing = await sql`select status from care_partner_relationships where care_partner_org_id = ${session.orgId}::uuid and partner_org_id = ${partnerOrgId}::uuid limit 1`;
-    return NextResponse.json({ error: existing[0]?.status === "active" ? "This organization is already an active Care Partner relationship." : "A relationship request with this organization is already pending or suspended." }, { status: 409 });
+      select id from changed
+    `;
+    if (!result) return NextResponse.json({ error: "The relationship changed or the provider is no longer verified." }, { status: 409 });
+    return NextResponse.json({ ok: true, status: action.to });
+  } catch (error) {
+    if (error instanceof AuthError) return NextResponse.json({ error: error.message }, { status: error.status });
+    return NextResponse.json({ error: "The Care Partner request could not be reviewed." }, { status: 500 });
   }
-
-  return NextResponse.json({ ok: true, relationshipId: rows[0].relationship_id }, { status: 201 });
 }
