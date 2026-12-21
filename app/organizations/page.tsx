@@ -1512,6 +1512,7 @@ export default function DirectoryPage() {
 
         <select
           className="txdir-select"
+          aria-label="Filter by region"
           value={
             regionFilter
           }
@@ -1539,6 +1540,7 @@ export default function DirectoryPage() {
 
         <select
           className="txdir-select"
+          aria-label="Filter by species"
           value={
             speciesFilter
           }
@@ -1566,6 +1568,7 @@ export default function DirectoryPage() {
 
         <select
           className="txdir-select"
+          aria-label="Filter by capability"
           value={
             capabilityFilter
           }
@@ -1604,7 +1607,7 @@ export default function DirectoryPage() {
         <p>Loading…</p>
       ) : (
         <>
-          <div className="txdir-results-count">
+          <div className="txdir-results-count" role="status" aria-atomic="true">
             {filtered.length} of{" "}
             {orgs.length}{" "}
             organizations
