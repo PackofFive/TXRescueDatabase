@@ -172,7 +172,10 @@ export default function LoginPage() {
   ] =
     useState(false);
 
-  const [signedIn, setSignedIn] = useState(false);
+  const [signedInUser, setSignedInUser] = useState<AuthUser | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
+  const portalAccessBlocked = Boolean(signedInUser && status);
   const canSubmit = email.trim().length > 0 && password.length > 0;
 
   useEffect(() => {
@@ -198,7 +201,7 @@ export default function LoginPage() {
             return;
           }
 
-          setSignedIn(true);
+          setSignedInUser(user);
 
           if (pledgeReturn) {
             window.location.href = pledgeReturn;
@@ -289,7 +292,7 @@ export default function LoginPage() {
         return;
       }
 
-      setSignedIn(true);
+      setSignedInUser(user);
 
       if (pledgeReturn) {
         window.location.href = pledgeReturn;
@@ -312,8 +315,16 @@ export default function LoginPage() {
   }
 
   async function signOut() {
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
-    window.location.href = `/login?portal=${requestedPortal}`;
+    setSigningOut(true);
+    setSignOutError("");
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error("Sign out failed.");
+      window.location.replace(signInPortalHref("/login", requestedPortal));
+    } catch {
+      setSignOutError("Couldn’t sign out. Please try again.");
+      setSigningOut(false);
+    }
   }
 
   if (checking) {
@@ -458,6 +469,23 @@ export default function LoginPage() {
           </p>
         </div>
 
+        {portalAccessBlocked ? (
+          <section aria-label="Portal access" style={portalAccessStyle}>
+            {signedInUser?.email ? (
+              <p style={{ margin: "0 0 8px", overflowWrap: "anywhere" }}>
+                Signed in as <strong>{signedInUser.email}</strong>
+              </p>
+            ) : null}
+            <p role="alert" style={{ margin: 0 }}>{status}</p>
+            <div style={signedInActionsStyle}>
+              <a href="/account" style={accountLinkStyle}>Go to My Account</a>
+              <button type="button" onClick={signOut} disabled={signingOut} style={signOutButtonStyle}>
+                {signingOut ? "Signing out…" : "Sign out to use a different login"}
+              </button>
+            </div>
+            {signOutError ? <p role="alert" style={{ color: "#B23B2E" }}>{signOutError}</p> : null}
+          </section>
+        ) : (
         <form
           onSubmit={
             handleLogin
@@ -616,10 +644,10 @@ export default function LoginPage() {
               }}
             >
               <p style={{ margin: 0 }}>{status}</p>
-              {signedIn ? <div style={signedInActionsStyle}><a href="/account" style={accountLinkStyle}>Open My Account</a><button type="button" onClick={signOut} style={signOutButtonStyle}>Sign Out</button></div> : null}
             </div>
           )}
         </form>
+        )}
 
         <div
           style={{
@@ -851,6 +879,14 @@ const verifiedNoticeStyle: React.CSSProperties = {
   fontSize: 13,
   fontWeight: 700,
   lineHeight: 1.45,
+};
+
+const portalAccessStyle: React.CSSProperties = {
+  background: COLORS.white,
+  border: `1px solid ${COLORS.border}`,
+  color: COLORS.navy,
+  padding: 20,
+  lineHeight: 1.5,
 };
 
 const signedInActionsStyle: React.CSSProperties = {

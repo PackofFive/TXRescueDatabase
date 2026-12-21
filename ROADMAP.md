@@ -106,7 +106,9 @@ Account clarity follow-up deployed through Cloudflare in GitHub commit `c63fba8`
 
 Password-reset navigation follow-up deployed through Cloudflare in GitHub commit `ea2eaad`. Starting a reset from a portal sign-in keeps that portal on the request page, the email link, and the return to sign-in. Existing links without a portal continue to open the default sign-in. TypeScript and portal-link checks passed. The delivered CNC test email opened the reset form, and Back to Sign In returned to Care Partner. The test left the password unchanged. No Neon migration was required.
 
-Password-reset confirmation now shows the email address the user entered so they can identify the inbox or correct a typo. The same generic response still applies to every address. Implemented locally and TypeScript passed. GitHub and deployment are pending.
+Password-reset confirmation deployed through Cloudflare in GitHub commit `ce3b0fd`. A live check confirmed that the page showed the entered test address and that Use a different email returned to a blank field. The same generic response still applies to every address. TypeScript passed.
+
+Portal access follow-up implemented locally. When a signed-in account cannot open the requested portal from sign-in, the page shows that account's email and offers My Account or sign-out. Successful sign-out returns to the requested portal's sign-in form. TypeScript passed. GitHub, deployment, and live verification are pending. No Neon migration is required.
 
 ## Private tools on the shared directory
 
