@@ -1,6 +1,6 @@
 "use client";
 
-import DirectoryRescueNote from "@/app/components/DirectoryRescueNote";
+import DirectoryPrivateNote from "@/app/components/DirectoryPrivateNote";
 import DirectoryShelterPartnerNote from "@/app/components/DirectoryShelterPartnerNote";
 import {
   useCallback,
@@ -2170,7 +2170,8 @@ export default function DirectoryPage() {
                         )}
 
                         <DirectoryShelterPartnerNote key={`shelter-${o.id}`} organizationId={o.id} />
-                        <DirectoryRescueNote key={`rescue-${o.id}`} organizationId={o.id} />
+                        <DirectoryPrivateNote key={`rescue-${o.id}`} organizationId={o.id} kind="rescue" />
+                        <DirectoryPrivateNote key={`care-partner-${o.id}`} organizationId={o.id} kind="carePartner" />
 
                         {o.notes ? (
                           <div className="txdir-notes">

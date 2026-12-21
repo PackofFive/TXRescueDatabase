@@ -3,9 +3,15 @@
 import { FormEvent, useEffect, useState } from "react";
 
 type Note = { note: string; revision: number };
-const endpoint = "/api/rescue/directory-notes";
+const notes = {
+  rescue: { endpoint: "/api/rescue/directory-notes", title: "Private rescue note", audience: "your rescue" },
+  carePartner: { endpoint: "/api/care-partner/directory-notes", title: "Private Care Partner note", audience: "your Care Partner organization" },
+};
 
-export default function DirectoryRescueNote({ organizationId }: { organizationId: string }) {
+export default function DirectoryPrivateNote({
+  organizationId, kind,
+}: { organizationId: string; kind: keyof typeof notes }) {
+  const { endpoint, title, audience } = notes[kind];
   const [record, setRecord] = useState<Note | null>(null);
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState(false);
@@ -26,7 +32,7 @@ export default function DirectoryRescueNote({ organizationId }: { organizationId
       // Keep the public listing usable if the private note cannot load.
     });
     return () => request.abort();
-  }, [organizationId]);
+  }, [endpoint, organizationId]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,10 +61,10 @@ export default function DirectoryRescueNote({ organizationId }: { organizationId
   if (!record) return null;
 
   return (
-    <section aria-label="Private rescue directory note" onKeyDown={(event) => event.stopPropagation()}
+    <section aria-label={kind === "rescue" ? "Private rescue directory note" : "Private Care Partner directory note"} onKeyDown={(event) => event.stopPropagation()}
       style={{ marginTop: 16, padding: 14, border: "1px solid #DCE4EC", background: "#E1F3EC" }}>
-      <h3 style={{ margin: "0 0 8px" }}>Private rescue note</h3>
-      <p>Visible to owners and administrators of your rescue.</p>
+      <h3 style={{ margin: "0 0 8px" }}>{title}</h3>
+      <p>Visible to owners and administrators of {audience}.</p>
       {editing ? (
         <form onSubmit={save}>
           <label style={{ display: "grid", gap: 6 }}>
