@@ -687,6 +687,8 @@ function normalizePortal(
     | string
     | null
 ): RequestedPortal {
+  if (value === "shelter-express") return "shelter";
+
   if (
     value ===
       "admin" ||

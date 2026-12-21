@@ -4,13 +4,13 @@ Updated December 21, 2026.
 
 ## Care Partner testing and rollout checks
 
-Core live testing is complete. Coverage includes relationship approval, assignment visibility, expiration, suspension, custody transfer, care-note retention, document access, and audit privacy. The current Returned to Shelter outcome closes the rescue case. A formal custody handback through the portal is a separate product decision.
+Core live testing is complete. Coverage includes relationship approval, assignment visibility, expiration, suspension, custody transfer, care-note retention, document access, and audit privacy. Returned to Shelter closes the rescue case. The live custody handback requires the original shelter to confirm receipt.
 
 Live checks passed for the CNC and Test Shelter baseline, Max’s care-notes-only assignment, note visibility on both sides, and denial after revocation. Keep session cookies out of GitHub and chat.
 
 Live check, December 20, 2026: CNC requested a relationship with Test Shelter. GitHub commit `a2e6c6d` restored the shelter review route, Cloudflare deployed it, and Test Shelter approved CNC. The queue showed zero pending requests and confirmed no records were shared by the relationship approval.
 
-Implemented locally: provider verification, relationship review, animal-specific permissions, limited medical summaries, care notes with addenda, private documents, and audit history. Expiration, relationship shutdown, and custody changes have access controls. The user confirmed finishing the latest GitHub handoff for the stale-page expiration fix. The deployed revision, production migration status, and signed-in results still need verification.
+Implemented locally: provider verification, relationship review, animal-specific permissions, limited medical summaries, care notes with addenda, private documents, and audit history. Expiration, relationship shutdown, and custody changes have access controls. The user confirmed finishing the latest GitHub handoff for the stale-page expiration fix. The signed-in expiration result is recorded below.
 
 Local testing: `scripts/check-care-partner-assignment.mjs` now accepts `expired` alongside `active` and `revoked`. It checks that the shelter retains the test note, the Care Partner receives an access denial without note content, and the shelter has exactly one system-generated expiration audit event. Fixture-based tests passed for all three modes and caught simulated note leakage and duplicate expiration events. The script has not been run with live credentials.
 
@@ -62,7 +62,7 @@ Production rollout, December 20, 2026: Applied `db/migrations/20261220_animal_do
 
 Live rescue-side check: Test Page - Pack Of Five was classified as Animal Rescue. CNC pledged $1 for Rosie. The rescue added clearly labeled test-only instructions and recorded a simulated receipt. CNC's My Pledges showed the instructions at Payment requested and again at Received. No money moved.
 
-Shelter-to-rescue pledge check: A disposable PostgreSQL test found an ambiguous column reference in the checked-in transfer function. After applying the local fix in `db/migrations/20261220_fix_shelter_tag_transfer_column.sql`, the pledge stayed pending and hidden from the rescue through tag approval. Completing the transfer made it visible only to the receiving rescue, which could share test instructions with the donor. The competing tag closed as expected. No payment or receipt was recorded. The fix is local, and the production transfer path remains unverified.
+Shelter-to-rescue pledge check: A disposable PostgreSQL test found an ambiguous column reference in the checked-in transfer function. After applying the local fix in `db/migrations/20261220_fix_shelter_tag_transfer_column.sql`, the pledge stayed pending and hidden from the rescue through tag approval. Completing the transfer made it visible only to the receiving rescue, which could share test instructions with the donor. The competing tag closed as expected. No payment or receipt was recorded. The production transfer check is recorded below.
 
 Live shelter-to-rescue check: Applied the column qualification, supported custody event, and neutral placement fixes in Neon. An approved synthetic tag did not expose the $1 pledge to Test Page - Pack Of Five. Confirming the transfer in Rescue Manager moved the synthetic animal into the test rescue, disabled its public listing, and made the pending pledge visible in Donation Pledges. The pledge was left pending for inspection. No payment request, receipt, or money transfer occurred.
 
@@ -94,4 +94,10 @@ Verified on the live homepage December 21, 2026. The organization cards appear i
 
 Implemented locally on December 21, 2026. For a completed shelter tag transfer, the rescue records Returned to Shelter and requests the return under Shelter Tags. Only an owner or administrator at the original shelter can confirm receipt. Confirmation creates a private shelter intake linked to an audited return and leaves the rescue's closed file and private records with the rescue. Prior Care Partner assignments remain revoked, and confirmation revokes any active assignment on the rescue file. Retries reuse the confirmed intake.
 
-The application handlers and migration passed a disposable PostgreSQL test using a synthetic animal. The test covered organization boundaries, receipt before request, duplicate requests and confirmations, shelter intake privacy, a retained care note, old and active assignment revocation, and rejection of reopening the confirmed rescue case. GitHub, Neon production, Cloudflare, and live portal verification are pending. Apply the migration before deploying the application changes.
+The application handlers and migration passed a disposable PostgreSQL test using a synthetic animal. The test covered organization boundaries, receipt before request, duplicate requests and confirmations, shelter intake privacy, a retained care note, old and active assignment revocation, and rejection of reopening the confirmed rescue case. Production Neon committed the migration before GitHub commit `1122f1b` deployed successfully through Cloudflare Pages.
+
+Live portal check, December 21, 2026: Test Page - Pack Of Five requested the return of the existing private synthetic custody-test animal. While the request was pending, Neon showed rescue custody and no shelter intake. Test Shelter confirmed receipt in Shelter Express, and the linked private intake became available to Test Shelter. The rescue retained its closed case. CNC’s original care-note link still denied access, while Test Shelter opened the original note from the revoked assignment.
+
+## Portal sign-in follow-up
+
+Fixed locally December 21, 2026. The Shelter Express sign-in accepts both the canonical shelter link and the longer shelter-express link used during live testing. The longer link now opens the Shelter Express form. Existing portal access checks still determine which account can enter the workspace. Verified the link handling for every existing portal and the default. GitHub deployment and live verification are pending. No Neon migration is required.
