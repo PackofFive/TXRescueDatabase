@@ -1,5 +1,6 @@
 "use client";
 
+import DirectoryShelterPartnerNote from "@/app/components/DirectoryShelterPartnerNote";
 import {
   useCallback,
   useEffect,
@@ -2166,6 +2167,8 @@ export default function DirectoryPage() {
                             );
                           }
                         )}
+
+                        <DirectoryShelterPartnerNote key={o.id} organizationId={o.id} />
 
                         {o.notes ? (
                           <div className="txdir-notes">

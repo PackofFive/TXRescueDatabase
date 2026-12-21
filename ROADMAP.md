@@ -100,4 +100,10 @@ Live portal check, December 21, 2026: Test Page - Pack Of Five requested the ret
 
 ## Portal sign-in follow-up
 
-Fixed locally December 21, 2026. The Shelter Express sign-in accepts both the canonical shelter link and the longer shelter-express link used during live testing. The longer link now opens the Shelter Express form. Existing portal access checks still determine which account can enter the workspace. Verified the link handling for every existing portal and the default. GitHub deployment and live verification are pending. No Neon migration is required.
+Deployed and verified December 21, 2026. The Shelter Express sign-in accepts both the canonical shelter link and the longer shelter-express link used during live testing. The longer link now opens the Shelter Express form. Existing portal access checks still determine which account can enter the workspace. Verified the link handling for every existing portal and the default. Cloudflare deployed GitHub commit `7c210b9`. The live longer link displayed the Shelter Express heading and sign-in form. No Neon migration was required.
+
+## Private tools on the shared directory
+
+The public directory uses one organization catalog. Shelter Express stores its private partner reviews separately in the same database. The first directory integration is implemented locally: expanding a saved partner's public listing while signed in to the owning shelter displays its private status, notes, and review date. Editing remains in Rescue Partners. The private lookup is scoped to an active, authorized membership and the viewing shelter's own record. Synthetic database checks passed for two shelters, unauthorized staff, a rescue account, and signed-out access. No migration is required. GitHub rollout and live verification are open.
+
+Still open: design and verify the corresponding private directory tools for Rescue Manager, Care Partner, Volunteer, and Pet Owner. Reuse existing relationship records where applicable and define account-private data separately from organization-private data before adding write actions.
