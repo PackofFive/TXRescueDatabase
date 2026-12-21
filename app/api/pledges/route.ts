@@ -15,6 +15,10 @@ function json(data: unknown, status = 200) {
 
 function failure(error: unknown) {
   if (error instanceof AuthError) return json({ error: error.message }, error.status);
+  if (typeof error === "object" && error !== null && "message" in error
+    && error.message === "pledge_follow_through_block") {
+    return json({ error: "New pledges are paused after two confirmed unfulfilled pledges in six months. You can request a review in My Pledges." }, 403);
+  }
   return json({ error: "The pledge request could not be completed." }, 500);
 }
 
@@ -60,6 +64,8 @@ export async function GET(request: NextRequest) {
       const { orgId } = await recipientContext();
       const pledges = await sql`
         select pledge.id, pledge.amount_cents, pledge.status, pledge.created_at, pledge.payment_instructions,
+          pledge.payment_requested_at + interval '336 hours' as payment_due_at,
+          coalesce(pledge.status = 'payment_requested' and now() >= pledge.payment_requested_at + interval '336 hours', false) as can_confirm_unfulfilled,
           coalesce(animal.name, animal.temporary_name, 'Unnamed animal') as animal_name,
           case when pledge.recipient_org_id = ${orgId}::uuid then donor.email end as donor_email
         from animal_donation_pledges pledge
@@ -78,6 +84,14 @@ export async function GET(request: NextRequest) {
     const donor = await requireUser();
     const pledges = await sql`
       select pledge.id, pledge.amount_cents, pledge.status, pledge.created_at, pledge.payment_instructions,
+        pledge.payment_requested_at + interval '336 hours' as payment_due_at,
+        coalesce(pledge.status = 'payment_requested' and now() >= pledge.payment_requested_at + interval '168 hours'
+          and now() < pledge.payment_requested_at + interval '336 hours', false) as reminder_due,
+        coalesce(pledge.status = 'unfulfilled' and pledge.unfulfilled_at > now() - interval '6 months'
+          and pledge.unfulfilled_at > coalesce((
+            select max(reviewed_at) from animal_donation_pledge_reviews
+            where donor_user_id = ${donor.id}::uuid and status = 'approved'
+          ), '-infinity'::timestamptz), false) as counts_toward_restriction,
         coalesce(animal.name, animal.temporary_name, 'Unnamed animal') as animal_name,
         recipient.name as recipient_name
       from animal_donation_pledges pledge
@@ -86,7 +100,13 @@ export async function GET(request: NextRequest) {
       where pledge.donor_user_id = ${donor.id}::uuid
       order by pledge.created_at desc
     `;
-    return json({ pledges });
+    const [followThrough] = await sql`
+      select count_recent_unfulfilled_pledges(${donor.id}::uuid) as unfulfilled_count,
+        (select json_build_object('status', status, 'decision_note', decision_note)
+         from animal_donation_pledge_reviews where donor_user_id = ${donor.id}::uuid
+         order by requested_at desc limit 1) as review
+    `;
+    return json({ pledges, followThrough });
   } catch (error) {
     return failure(error);
   }
@@ -157,7 +177,7 @@ export async function PATCH(request: NextRequest) {
       const rows = await sql`
         with previous as (
           select id, status from animal_donation_pledges where id = ${id}::uuid
-            and donor_user_id = ${donor.id}::uuid and status in ('awaiting_recipient', 'pledged', 'payment_requested')
+            and donor_user_id = ${donor.id}::uuid and status in ('awaiting_recipient', 'pledged')
           for update
         ), changed as (
           update animal_donation_pledges pledge set status = 'cancelled', updated_at = now()
@@ -170,19 +190,27 @@ export async function PATCH(request: NextRequest) {
       `;
       return rows.length ? json({ ok: true }) : json({ error: "This pledge can no longer be cancelled." }, 409);
     }
-    if (action !== "request_payment" && action !== "record_receipt") return json({ error: "Choose a pledge action." }, 400);
+    if (!["request_payment", "record_receipt", "confirm_unfulfilled", "edit_instructions"].includes(action)) {
+      return json({ error: "Choose a pledge action." }, 400);
+    }
     const instructions = typeof paymentInstructions === "string" ? paymentInstructions.trim() : "";
-    if (action === "request_payment" && (!instructions || instructions.length > 1000)) {
+    const editing = action === "edit_instructions";
+    const requesting = action === "request_payment";
+    const confirming = action === "confirm_unfulfilled";
+    if ((requesting || editing) && (!instructions || instructions.length > 1000)) {
       return json({ error: "Enter payment instructions of up to 1,000 characters." }, 400);
     }
     const { session, orgId } = await recipientContext();
-    const requesting = action === "request_payment";
+    const nextStatus = requesting || editing ? "payment_requested" : confirming ? "unfulfilled" : "received";
+    const currentStatuses = requesting ? ["pledged"] : action === "record_receipt" ? ["payment_requested", "unfulfilled"] : ["payment_requested"];
     const rows = await sql`
       with previous as (
         select pledge.id, pledge.status from animal_donation_pledges pledge
         where pledge.id = ${id}::uuid and (
           (pledge.recipient_org_id = ${orgId}::uuid
-            and pledge.status = ${requesting ? "pledged" : "payment_requested"})
+            and pledge.status = any(${currentStatuses}::text[])
+            and (not ${confirming}::boolean or now() >= pledge.payment_requested_at + interval '336 hours')
+            and (not ${editing}::boolean or pledge.payment_instructions is distinct from ${instructions}))
           or (${requesting}::boolean and pledge.status = 'awaiting_recipient'
             and exists (
               select 1 from animal_transfer_events transfer join animals animal on animal.id = transfer.animal_id
@@ -192,9 +220,11 @@ export async function PATCH(request: NextRequest) {
         ) for update
       ), changed as (
         update animal_donation_pledges pledge
-        set status = ${requesting ? "payment_requested" : "received"}, updated_at = now(),
+        set status = ${nextStatus}, updated_at = now(),
           recipient_org_id = coalesce(pledge.recipient_org_id, ${orgId}::uuid),
-          payment_instructions = coalesce(${requesting ? instructions : null}::text, pledge.payment_instructions)
+          payment_instructions = coalesce(${requesting || editing ? instructions : null}::text, pledge.payment_instructions),
+          payment_requested_at = case when ${requesting || editing}::boolean then now() else pledge.payment_requested_at end,
+          unfulfilled_at = case when ${confirming}::boolean then now() else pledge.unfulfilled_at end
         from previous where pledge.id = previous.id
         returning pledge.id, pledge.status, previous.status as old_status
       ), logged as (

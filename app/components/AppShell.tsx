@@ -1629,7 +1629,7 @@ function AdminShell({
           <nav aria-label="Platform Administration">
             <AdminNavGroup label="OVERVIEW">{adminLink("/admin","Dashboard")}</AdminNavGroup>
             {canUseDirectory?<AdminNavGroup label="DIRECTORY">{adminLink("/admin/orgs","Organizations")}{adminLink("/admin/orgs/new","Add Organization")}{adminLink("/admin/org-requests","Organization Requests")}{adminLink("/admin#submissions","Pending Public Updates")}</AdminNavGroup>:null}
-            {canUseCases?<AdminNavGroup label="CASES">{adminLink("/admin#claims","Listing Claims")}{adminLink("/admin#claim-issues","Access Cases")}{adminLink("/admin#lifecycle-reviews","Closure & Dormancy")}</AdminNavGroup>:null}
+            {canUseCases?<AdminNavGroup label="CASES">{adminLink("/admin#claims","Listing Claims")}{adminLink("/admin#claim-issues","Access Cases")}{adminLink("/admin/pledge-reviews","Pledge Reviews")}{adminLink("/admin#lifecycle-reviews","Closure & Dormancy")}</AdminNavGroup>:null}
             <AdminNavGroup label="PLATFORM SECURITY">{adminLink("/admin#admin-team","Admin Team")}</AdminNavGroup>
           </nav>
           <div style={{borderTop:"1px solid rgba(255,255,255,.18)",paddingTop:17,marginTop:24}}>
