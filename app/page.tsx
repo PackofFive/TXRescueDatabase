@@ -253,6 +253,8 @@ export default function HomePage() {
       </section>
 
       <section
+        id="portals"
+        aria-label="Pack of Five portals"
         style={{
           maxWidth: 1180,
           margin: "0 auto",

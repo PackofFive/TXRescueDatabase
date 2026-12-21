@@ -375,25 +375,14 @@ export default function LoginPage() {
             430,
         }}
       >
-        <a
-          href="/"
-          style={{
-            display:
-              "inline-block",
-            color:
-              COLORS.muted,
-            textDecoration:
-              "none",
-            fontSize:
-              12.5,
-            fontWeight:
-              650,
-            marginBottom:
-              24,
-          }}
-        >
-          ← Back to Pack of Five
-        </a>
+        <nav aria-label="Sign-in navigation" style={{ display: "flex", flexWrap: "wrap", gap: "8px 16px", marginBottom: 24 }}>
+          <a href="/" style={{ color: COLORS.muted, fontSize: 12.5, fontWeight: 650 }}>
+            ← Back to Pack of Five
+          </a>
+          <a href="/#portals" style={{ color: COLORS.navy, fontSize: 12.5, fontWeight: 750 }}>
+            Choose another portal
+          </a>
+        </nav>
 
         <div
           style={{

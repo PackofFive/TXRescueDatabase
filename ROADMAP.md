@@ -108,7 +108,9 @@ Password-reset navigation follow-up deployed through Cloudflare in GitHub commit
 
 Password-reset confirmation deployed through Cloudflare in GitHub commit `ce3b0fd`. A live check confirmed that the page showed the entered test address and that Use a different email returned to a blank field. The same generic response still applies to every address. TypeScript passed.
 
-Portal access follow-up implemented locally. When a signed-in account cannot open the requested portal from sign-in, the page shows that account's email and offers My Account or sign-out. Successful sign-out returns to the requested portal's sign-in form. TypeScript passed. GitHub, deployment, and live verification are pending. No Neon migration is required.
+Portal access follow-up deployed through Cloudflare in GitHub commit `8958e52`. The live Shelter Express access screen showed the signed-in test account's email. Go to My Account opened the account page, and signing out returned to the Shelter Express sign-in form. TypeScript passed. No Neon migration was required.
+
+Portal navigation follow-up implemented locally. The shared sign-in page now offers Choose another portal, which jumps to the existing portal choices on the homepage. TypeScript passed. GitHub, deployment, and the live navigation check are pending. No Neon migration is required.
 
 ## Private tools on the shared directory
 
