@@ -7,6 +7,7 @@ const notes = {
   rescue: { endpoint: "/api/rescue/directory-notes", title: "Private rescue note", label: "Private rescue directory note", visibility: "Visible to owners and administrators of your rescue." },
   carePartner: { endpoint: "/api/care-partner/directory-notes", title: "Private Care Partner note", label: "Private Care Partner directory note", visibility: "Visible to owners and administrators of your Care Partner organization." },
   volunteer: { endpoint: "/api/volunteer/directory-notes", title: "Private volunteer note", label: "Private volunteer directory note", visibility: "Only you can see this note." },
+  petOwner: { endpoint: "/api/pet-owner/directory-notes", title: "Private pet owner note", label: "Private pet owner directory note", visibility: "Only you can see this note." },
 };
 
 export default function DirectoryPrivateNote({

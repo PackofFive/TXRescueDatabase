@@ -2173,6 +2173,7 @@ export default function DirectoryPage() {
                         <DirectoryPrivateNote key={`rescue-${o.id}`} organizationId={o.id} kind="rescue" />
                         <DirectoryPrivateNote key={`care-partner-${o.id}`} organizationId={o.id} kind="carePartner" />
                         <DirectoryPrivateNote key={`volunteer-${o.id}`} organizationId={o.id} kind="volunteer" />
+                        <DirectoryPrivateNote key={`pet-owner-${o.id}`} organizationId={o.id} kind="petOwner" />
 
                         {o.notes ? (
                           <div className="txdir-notes">

@@ -18,6 +18,26 @@ const sources = {
   volunteer: {
     table: "volunteer_directory_notes",
     ownerColumn: "volunteer_user_id",
+    accessQuery: `
+      select profile.user_id as owner_id, listing.id as listing_id
+      from volunteer_profiles profile
+      join volunteer_organization_relationships relationship on relationship.volunteer_id = profile.id
+      join organizations listing on listing.id = $1::uuid and listing.archived_at is null
+      where profile.user_id = $2::uuid and relationship.status = 'approved'
+        and relationship.portal_access_level <> 'none'
+    `,
+    accessLocks: "profile, relationship, listing",
+  },
+  petOwner: {
+    table: "pet_owner_directory_notes",
+    ownerColumn: "pet_owner_user_id",
+    accessQuery: `
+      select profile.user_id as owner_id, listing.id as listing_id
+      from pet_owner_profiles profile
+      join organizations listing on listing.id = $1::uuid and listing.archived_at is null
+      where profile.user_id = $2::uuid
+    `,
+    accessLocks: "profile, listing",
   },
   carePartner: {
     table: "care_partner_directory_notes",
@@ -48,15 +68,8 @@ export function privateDirectoryNoteHandlers(kind: keyof typeof sources) {
     where owner.id = $3::uuid and owner.archived_at is null and owner.org_type = any($4::text[])
       and member.user_id = $2::uuid and member.status = 'active'
       and member.access_level in ('owner', 'administrator') ${source.eligibility}
-  ` : `
-    select profile.user_id as owner_id, listing.id as listing_id
-    from volunteer_profiles profile
-    join volunteer_organization_relationships relationship on relationship.volunteer_id = profile.id
-    join organizations listing on listing.id = $1::uuid and listing.archived_at is null
-    where profile.user_id = $2::uuid and relationship.status = 'approved'
-      and relationship.portal_access_level <> 'none'
-  `;
-  const accessLocks = "types" in source ? "member, owner, listing" : "profile, relationship, listing";
+  ` : source.accessQuery;
+  const accessLocks = "types" in source ? "member, owner, listing" : source.accessLocks;
 
   async function accessParameters(target: string) {
     if ("types" in source) {
