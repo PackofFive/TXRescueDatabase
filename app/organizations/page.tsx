@@ -173,6 +173,7 @@ function resourceStatusClass(
 export default function DirectoryPage() {
   const searchParams =
     useSearchParams();
+  const directorySearchRef = useRef<HTMLInputElement>(null);
 
   /*
     Initialize filter state from the URL.
@@ -233,6 +234,16 @@ export default function DirectoryPage() {
     searchParams.get(
       "open"
     );
+
+  const hasDirectoryFilters = Boolean(query || regionFilter || speciesFilter || capabilityFilter);
+
+  function clearDirectoryFilters() {
+    setQuery("");
+    setRegionFilter("");
+    setSpeciesFilter("");
+    setCapabilityFilter("");
+    directorySearchRef.current?.focus();
+  }
 
   const [
     expanded,
@@ -1217,6 +1228,18 @@ export default function DirectoryPage() {
           color: #4A5D75;
         }
 
+        .txdir-empty button {
+          min-height: 44px;
+          padding: 8px 14px;
+          border: 1px solid #1E3A5F;
+          border-radius: 6px;
+          background: #fff;
+          color: #1E3A5F;
+          font: inherit;
+          font-weight: 700;
+          cursor: pointer;
+        }
+
         .txdir-card:focus,
         .txdir-card-top:focus-visible,
         .txdir-back-to-top:focus-visible,
@@ -1475,7 +1498,9 @@ export default function DirectoryPage() {
 
       <div className="txdir-searchbar">
         <input
+          ref={directorySearchRef}
           className="txdir-input"
+          aria-label="Search organizations"
           placeholder="Search by org name, city, county, or breed…"
           value={query}
           onChange={(e) =>
@@ -1588,13 +1613,14 @@ export default function DirectoryPage() {
           {filtered.length ===
           0 ? (
             <div className="txdir-empty">
-              No organizations
-              match those filters.
-              Try clearing a
-              filter — remember,
-              &quot;Unknown&quot;
-              fields may still be
-              a fit once verified.
+              {hasDirectoryFilters ? (
+                <>
+                  <p>No organizations match your search or filters.</p>
+                  <button type="button" onClick={clearDirectoryFilters}>Clear search and filters</button>
+                </>
+              ) : (
+                <p>No organizations are available.</p>
+              )}
             </div>
           ) : (
             filtered.map(

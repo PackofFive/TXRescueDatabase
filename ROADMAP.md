@@ -110,9 +110,11 @@ Password-reset confirmation deployed through Cloudflare in GitHub commit `ce3b0f
 
 Portal access follow-up deployed through Cloudflare in GitHub commit `8958e52`. The live Shelter Express access screen showed the signed-in test account's email. Go to My Account opened the account page, and signing out returned to the Shelter Express sign-in form. TypeScript passed. No Neon migration was required.
 
-Portal navigation follow-up implemented locally. The shared sign-in page now offers Choose another portal, which jumps to the existing portal choices on the homepage. TypeScript passed. GitHub, deployment, and the live navigation check are pending. No Neon migration is required.
+Portal navigation follow-up deployed through Cloudflare in GitHub commit `e35dd37`. The live sign-in link Choose another portal jumped to the homepage portal section and brought all five choices into that section. TypeScript passed. No Neon migration was required.
 
 ## Private tools on the shared directory
+
+Directory search follow-up implemented locally. When a search or filters return no matches, Clear search and filters clears the search text and all three filters in one action and returns focus to the search field. TypeScript passed. GitHub, deployment, and live verification are pending. No Neon migration is required.
 
 The public directory uses one organization catalog. Shelter Express stores its private partner reviews separately in the same database. The first directory integration is live: expanding a saved partner's public listing while signed in to the owning shelter displays its private status, notes, and review date. Editing remains in Rescue Partners. The private lookup is scoped to an active, authorized membership and the viewing shelter's own record. Synthetic database checks passed for two shelters, unauthorized staff, a rescue account, and signed-out access. No migration is required. GitHub commit `400dac9` passed the Cloudflare Pages deployment check on December 21, 2026. Test Shelter saw its existing private note on the expanded Test Page - Pack Of Five listing. The signed-in test rescue and a signed-out private browser could see the public listing and received no shelter note from the private endpoint. The saved note was unchanged.
 
