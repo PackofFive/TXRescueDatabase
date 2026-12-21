@@ -102,7 +102,9 @@ Live portal check, December 21, 2026: Test Page - Pack Of Five requested the ret
 
 Deployed and verified December 21, 2026. The Shelter Express sign-in accepts both the canonical shelter link and the longer shelter-express link used during live testing. The longer link now opens the Shelter Express form. Existing portal access checks still determine which account can enter the workspace. Verified the link handling for every existing portal and the default. Cloudflare deployed GitHub commit `7c210b9`. The live longer link displayed the Shelter Express heading and sign-in form. No Neon migration was required.
 
-Account clarity follow-up implemented locally. My Account shows the signed-in email immediately below its title so users with multiple logins can confirm which account they opened. TypeScript verification passed. GitHub and deployment are pending. No Neon migration is required.
+Account clarity follow-up deployed through Cloudflare in GitHub commit `c63fba8`. A live signed-in session showed the email immediately below the My Account title. TypeScript verification passed. No Neon migration was required.
+
+Password-reset navigation follow-up implemented locally. Starting a reset from a portal sign-in keeps that portal on the request page, the email link, and the return to sign-in. Existing links without a portal continue to open the default sign-in. TypeScript and portal-link checks passed. GitHub, deployment, and live email verification are pending. No Neon migration is required.
 
 ## Private tools on the shared directory
 

@@ -16,6 +16,7 @@ import {
   validateNewPassword,
 } from "@/lib/account-security";
 import { sendPasswordResetEmail } from "@/lib/email";
+import { parseSignInPortal } from "@/lib/sign-in-portal";
 
 export const runtime = "edge";
 
@@ -114,6 +115,8 @@ async function requestReset(request: NextRequest, body: Record<string, unknown>)
 
   const resetUrl = new URL("/reset-password", request.nextUrl.origin);
   resetUrl.searchParams.set("token", rawToken);
+  const portal = parseSignInPortal(body.portal);
+  if (portal) resetUrl.searchParams.set("portal", portal);
 
   try {
     await sendPasswordResetEmail(user.email, resetUrl.toString(), expiresAt);

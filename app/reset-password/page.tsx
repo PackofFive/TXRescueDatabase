@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { parseSignInPortal, signInPortalHref } from "@/lib/sign-in-portal";
 
 const COLORS = {
   navy: "#1E3A5F",
@@ -16,6 +17,8 @@ const COLORS = {
 
 export default function ResetPasswordPage() {
   const searchParams = useSearchParams();
+  const portal = parseSignInPortal(searchParams.get("portal"));
+  const signInHref = signInPortalHref("/login", portal);
   const token = useMemo(() => searchParams.get("token")?.trim() ?? "", [searchParams]);
   const [newPassword, setNewPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -66,7 +69,7 @@ export default function ResetPasswordPage() {
   return (
     <main style={pageStyle}>
       <section style={containerStyle}>
-        <a href="/login" style={backLinkStyle}>← Back to Sign In</a>
+        <a href={signInHref} style={backLinkStyle}>← Back to Sign In</a>
         <div style={accentStyle} />
         <p style={eyebrowStyle}>ACCOUNT SECURITY</p>
         <h1 style={headingStyle}>Choose a new password</h1>
@@ -122,11 +125,11 @@ export default function ResetPasswordPage() {
         {message ? (
           <div role="status" style={successStyle}>
             {message}
-            <a href="/login" style={signInLinkStyle}>Continue to Sign In</a>
+            <a href={signInHref} style={signInLinkStyle}>Continue to Sign In</a>
           </div>
         ) : null}
         {error ? <div role="alert" style={errorStyle}>{error}</div> : null}
-        {!complete ? <a href="/forgot-password" style={requestLinkStyle}>Request a new reset link</a> : null}
+        {!complete ? <a href={signInPortalHref("/forgot-password", portal)} style={requestLinkStyle}>Request a new reset link</a> : null}
       </section>
     </main>
   );

@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { parseSignInPortal, signInPortalHref } from "@/lib/sign-in-portal";
 
 const COLORS = {
   navy: "#1E3A5F",
@@ -14,6 +16,12 @@ const COLORS = {
 };
 
 export default function ForgotPasswordPage() {
+  return <Suspense fallback={null}><ForgotPasswordForm /></Suspense>;
+}
+
+function ForgotPasswordForm() {
+  const portal = parseSignInPortal(useSearchParams().get("portal"));
+  const signInHref = signInPortalHref("/login", portal);
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -30,7 +38,7 @@ export default function ForgotPasswordPage() {
       const response = await fetch("/api/auth/password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "request_reset", email }),
+        body: JSON.stringify({ action: "request_reset", email, portal }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "The request could not be completed.");
@@ -52,7 +60,7 @@ export default function ForgotPasswordPage() {
   return (
     <main style={pageStyle}>
       <section style={containerStyle}>
-        <a href="/login" style={backLinkStyle}>← Back to Sign In</a>
+        <a href={signInHref} style={backLinkStyle}>← Back to Sign In</a>
         <div style={accentStyle} />
         <p style={eyebrowStyle}>ACCOUNT SECURITY</p>
         <h1 style={headingStyle}>Reset your password</h1>
@@ -77,7 +85,7 @@ export default function ForgotPasswordPage() {
           </button>
         </form> : null}
 
-        {message ? <div role="status" style={successStyle}><strong>Check your email</strong><span>{message}</span><span>The link expires after one hour. Check your spam or junk folder if it does not arrive.</span><div style={confirmationActionsStyle}><a href="/login" style={signInLinkStyle}>Back to Sign In</a><button type="button" onClick={() => { setSent(false); setMessage(""); setError(""); }} style={differentEmailButtonStyle}>Use a different email</button></div></div> : null}
+        {message ? <div role="status" style={successStyle}><strong>Check your email</strong><span>{message}</span><span>The link expires after one hour. Check your spam or junk folder if it does not arrive.</span><div style={confirmationActionsStyle}><a href={signInHref} style={signInLinkStyle}>Back to Sign In</a><button type="button" onClick={() => { setSent(false); setMessage(""); setError(""); }} style={differentEmailButtonStyle}>Use a different email</button></div></div> : null}
         {error ? <div role="alert" style={errorStyle}>{error}</div> : null}
 
         <p style={securityNoteStyle}>

@@ -10,6 +10,8 @@ import {
   useSearchParams,
 } from "next/navigation";
 
+import { parseSignInPortal, signInPortalHref, type RequestedPortal } from "@/lib/sign-in-portal";
+
 export const runtime =
   "edge";
 
@@ -24,14 +26,6 @@ const COLORS = {
   white: "#FFFFFF",
   page: "#FFFDFC",
 };
-
-type RequestedPortal =
-  | "admin"
-  | "organization"
-  | "shelter"
-  | "care-partner"
-  | "pet-owner"
-  | "foster";
 
 type AuthUser = {
   id?: string;
@@ -126,11 +120,7 @@ export default function LoginPage() {
   const requestedPortal =
     useMemo(
       () =>
-        normalizePortal(
-          searchParams.get(
-            "portal"
-          )
-        ),
+        parseSignInPortal(searchParams.get("portal")) ?? "organization",
       [searchParams]
     );
 
@@ -563,7 +553,7 @@ export default function LoginPage() {
               Show password
             </label>
             <a
-              href="/forgot-password"
+              href={signInPortalHref("/forgot-password", requestedPortal)}
               style={{
                 color: COLORS.navy,
                 fontSize: 12.5,
@@ -680,33 +670,6 @@ export default function LoginPage() {
       </section>
     </main>
   );
-}
-
-function normalizePortal(
-  value:
-    | string
-    | null
-): RequestedPortal {
-  if (value === "shelter-express") return "shelter";
-
-  if (
-    value ===
-      "admin" ||
-    value ===
-      "pet-owner" ||
-    value ===
-      "foster" ||
-    value ===
-      "shelter" ||
-    value ===
-      "care-partner" ||
-    value ===
-      "organization"
-  ) {
-    return value;
-  }
-
-  return "organization";
 }
 
 function routeSignedInUser(
