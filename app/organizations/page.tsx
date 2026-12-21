@@ -266,13 +266,8 @@ export default function DirectoryPage() {
       Org[] | null
     >(null);
 
-  const [
-    error,
-    setError,
-  ] =
-    useState<
-      string | null
-    >(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   const [
     showBackToTop,
@@ -316,31 +311,21 @@ export default function DirectoryPage() {
   ===================================================== */
 
   useEffect(() => {
-    fetch("/api/orgs")
-      .then(
-        async (r) => {
-          const data =
-            await r.json();
+    const request = new AbortController();
 
-          if (!r.ok) {
-            throw new Error(
-              data.error ??
-                "Failed to load organizations."
-            );
-          }
+    fetch("/api/orgs", { signal: request.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Directory request failed.");
+        const data = await response.json();
+        if (!Array.isArray(data.organizations)) throw new Error("Invalid directory response.");
+        if (!request.signal.aborted) setOrgs(data.organizations);
+      })
+      .catch(() => {
+        if (!request.signal.aborted) setLoadFailed(true);
+      });
 
-          setOrgs(
-            data.organizations ??
-              []
-          );
-        }
-      )
-      .catch((e) =>
-        setError(
-          e.message
-        )
-      );
-  }, []);
+    return () => request.abort();
+  }, [loadAttempt]);
 
   /* =====================================================
      KEEP FILTERS IN URL
@@ -863,23 +848,6 @@ export default function DirectoryPage() {
 
   function urgentAnimalsHref(org: Org) {
     return `/urgent-animals?organizationId=${encodeURIComponent(org.id)}`;
-  }
-
-  /* =====================================================
-     ERROR
-  ===================================================== */
-
-  if (error) {
-    return (
-      <p
-        style={{
-          color:
-            "#B23B2E",
-        }}
-      >
-        {error}
-      </p>
-    );
   }
 
   /* =====================================================
@@ -1603,8 +1571,17 @@ export default function DirectoryPage() {
           ORGANIZATIONS
       ================================================ */}
 
-      {orgs === null ? (
-        <p>Loading…</p>
+      {loadFailed ? (
+        <div className="txdir-empty">
+          <p role="alert">The directory couldn’t load. Please try again.</p>
+          <button type="button" onClick={() => {
+            setLoadFailed(false);
+            setLoadAttempt((attempt) => attempt + 1);
+            directorySearchRef.current?.focus();
+          }}>Retry loading directory</button>
+        </div>
+      ) : orgs === null ? (
+        <p role="status">Loading organizations…</p>
       ) : (
         <>
           <div className="txdir-results-count" role="status" aria-atomic="true">
