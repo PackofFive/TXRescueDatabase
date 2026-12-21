@@ -188,6 +188,7 @@ export default function AccountPage() {
 
       <section style={panelStyle}>
         <h2 style={sectionHeadingStyle}>Account details</h2>
+        <a href="/pledges" style={primaryLinkStyle}>My Pledges</a>
         <div style={detailRowStyle}>
           <span style={labelStyle}>Email</span>
           <strong style={valueStyle}>{user.email}</strong>

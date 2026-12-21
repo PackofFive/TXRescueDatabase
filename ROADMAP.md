@@ -2,17 +2,19 @@
 
 Updated December 20, 2026.
 
-## Current milestone: verify Care Partner access
+## Care Partner testing and rollout checks
 
-Live permission checks passed for the CNC and Test Shelter baseline, Max’s care-notes-only assignment, and note visibility on both sides. The shelter still showed the assignment as active after the attempted revocation. An inline revocation form and a read-only regression script are prepared locally. Deploy the form, then run the script against separate test sessions before and after revocation using `node scripts/check-care-partner-assignment.mjs active` and `node scripts/check-care-partner-assignment.mjs revoked`. Keep session cookies out of GitHub and chat.
+Live checks passed for the CNC and Test Shelter baseline, Max’s care-notes-only assignment, note visibility on both sides, and denial after revocation. Keep session cookies out of GitHub and chat.
 
-Live check, December 20, 2026: CNC signed into the verified Care Partner portal and requested a relationship with Test Shelter. Production had the provider handler at the shelter review endpoint. GitHub commit `a2e6c6d` restored the shelter review route, Cloudflare deployed it successfully, and Test Shelter approved CNC. The queue showed zero pending requests and confirmed no records were shared. CNC's signed-in Assigned Work check is still pending.
+Live check, December 20, 2026: CNC requested a relationship with Test Shelter. GitHub commit `a2e6c6d` restored the shelter review route, Cloudflare deployed it, and Test Shelter approved CNC. The queue showed zero pending requests and confirmed no records were shared by the relationship approval.
 
 Implemented locally: provider verification, relationship review, animal-specific permissions, limited medical summaries, care notes with addenda, private documents, and audit history. Expiration, relationship shutdown, and custody changes have access controls. The user confirmed finishing the latest GitHub handoff for the stale-page expiration fix. The deployed revision, production migration status, and signed-in results still need verification.
 
 Local testing: `scripts/check-care-partner-assignment.mjs` now accepts `expired` alongside `active` and `revoked`. It checks that the shelter retains the test note, the Care Partner receives an access denial without note content, and the shelter has exactly one system-generated expiration audit event. Fixture-based tests passed for all three modes and caught simulated note leakage and duplicate expiration events. The script has not been run with live credentials.
 
 Live check, December 20, 2026, after 6:33 p.m. Central: Birdie's old care-notes link denied access in CNC's signed-in session. Test Shelter's refreshed assignment history showed Birdie as expired, and the shelter could still open and read the original test note.
+
+Live check, December 20, 2026: Test Shelter created a separate care-notes-only assignment for Birdie and CNC saved a non-clinical test note. Suspending the relationship revoked the new assignment. CNC's direct care-notes link denied access, while Test Shelter opened the revoked assignment and read the original test note. Test Shelter then restored the CNC relationship to active. Birdie's suspension-test assignment stayed revoked and a fresh load of the old link as CNC still denied access.
 
 Use sample records and separate organization accounts:
 
@@ -21,6 +23,18 @@ Use sample records and separate organization accounts:
 3. Verify denial when permission is missing and after expiration, relationship suspension, and custody transfer. Use a separate assignment for each lifecycle test. Verify that returning an animal requires fresh authorization.
 4. Confirm the assigning organization retains its records and the audit shows why access ended. Check that private audit notes and staff email addresses are visible only to authorized organization reviewers.
 
+Local custody check, December 20, 2026: A disposable PostgreSQL database ran the custody-revocation migration and the application's care-note read handler against a separate test assignment. Moving the animal to a test rescue revoked CNC's assignment and produced one system audit event. Test Shelter could read the original note throughout. Returning the animal left the assignment revoked and CNC's access denied. This check did not exercise production accounts or the live transfer interface.
+
+Local permission check, December 20, 2026: A separate synthetic assignment exercised the medical summary, document, and audit handlers against disposable PostgreSQL with simulated sessions and storage. Medical and document permissions worked independently. A viewer could download but could not upload, a contributor could upload a private document, and unrelated accounts and unlinked files were denied. Revocation blocked the provider's medical and document access while the shelter retained the file. The shelter owner saw private audit details, the provider saw redacted history, and an unrelated provider was denied. Production sessions and storage were outside this check.
+
+Live permission check, December 20, 2026: A separate time-limited Birdie assignment enabled only limited medical summary and document uploads for CNC. The limited summary loaded with no medical events or medications. A synthetic PNG saved and downloaded in both CNC and Test Shelter sessions. The upload form displayed a reset error after saving and showed the document after refresh. The shelter audit displayed actor emails and private notes, while CNC saw the event history with actors labeled Authorized user and private details omitted.
+
+Live upload fix: GitHub commit `49633f5` passed the Cloudflare Pages deployment check. CNC uploaded a second synthetic PNG in Birdie's existing test assignment. The form cleared, showed a success message, and listed the new file without a page refresh.
+
+Live revocation check: Test Shelter revoked Birdie's medical-and-document test assignment. CNC's direct medical-summary and retest PNG links denied access. Test Shelter downloaded the same PNG after revocation, and it matched the original.
+
+Live audit privacy after revocation: CNC could still read all five events for Birdie's revoked medical-and-document assignment, with private notes and actor emails omitted from every event. Test Shelter could see the corresponding actor emails and the private revocation reason.
+
 ## Product decisions to carry forward
 
 - One login can combine personal roles such as foster, volunteer, and pet owner with one organization. Portal navigation reflects actual access.
@@ -28,6 +42,16 @@ Use sample records and separate organization accounts:
 - Shared directory listings use one source. Signed-in private notes and relationships are scoped to the authorized organization or account.
 - Retain material records and their audit history. Use archival and addenda where the workflow calls for them.
 
-## Next larger feature: donation pledges
+## Next feature: donation pledges
 
-Design a pledge as a commitment, with a clear recipient and tracking for promised, requested, and received funds. Keep repeat non-fulfillment restrictions private and provide a contact route for review and reinstatement. Working proposal: two unfulfilled pledges in twelve months. Confirm how a pledge becomes unfulfilled and how disputes or late payments affect eligibility before launch.
+Local first release implemented: eligible animal profiles offer a separate pledge form, accounts have a private My Pledges view, and rescue owners or administrators can request payment and record receipt in Donation Pledges. The existing donation or supplies offer is still available. Pledges use USD and allow a single record per account and animal to prevent repeat submissions. Supported payments are recorded after they arrive through the recipient's own donation channel. No pledge blocking is implemented. Local PostgreSQL checks covered recipient eligibility, duplicate submissions, cancellation, access boundaries, transfer, and receipt history. The migration and app changes are pending production rollout and live verification.
+
+Today, “Donation or supplies” is a general help offer with contact information and a message. It has no structured amount, payment recipient, fulfillment status, or verified donor identity. Add a dedicated pledge flow and preserve the existing offers, including offers of supplies.
+
+**Proposed first release.** A signed-in donor pledges a dollar amount from a public animal profile. The pledge form shows the intended recipient when known. For an urgent shelter animal awaiting placement, keep the pledge pending until an eligible recipient is confirmed. A completed rescue transfer provides a recorded receiving organization. Keep the actual recipient on the pledge once assigned so a later custody change cannot silently redirect it. The recipient requests and records payment made through its own donation channel.
+
+**Private tracking.** Show the donor their own pledges and the receiving organization the pledges assigned to it. Record who changed each status and when. Track pledged, payment requested, received, and closed outcomes. A pledged amount and funds received should be reported separately.
+
+**Follow-through.** Restrict new pledges after repeated confirmed non-fulfillment. Apply the restriction privately to the verified account and show a contact route for review and reinstatement. Record any reinstatement decision in the history. The working threshold remains two unfulfilled pledges in twelve months. Before enforcement, confirm when the payment window starts and ends, who can mark a pledge unfulfilled, and how late receipts, cancellations, and disputes affect the count.
+
+**First implementation slice.** Build pledge creation and private donor and recipient views through payment recording. Test that an unrelated organization cannot read or update a pledge, the recipient is assigned only once, repeated submissions do not create duplicate pledges, and closing an animal listing does not erase pledge history. Add restriction enforcement after the follow-through rules are confirmed.

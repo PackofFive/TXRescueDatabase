@@ -118,6 +118,10 @@ const PORTALS:
 export default function LoginPage() {
   const searchParams =
     useSearchParams();
+  const nextPath = searchParams.get("next") ?? "";
+  const pledgeReturn = nextPath === "/pledges" || /^\/pet\/[0-9a-f-]{36}\/pledge$/i.test(nextPath)
+    ? nextPath
+    : null;
 
   const requestedPortal =
     useMemo(
@@ -206,6 +210,10 @@ export default function LoginPage() {
 
           setSignedIn(true);
 
+          if (pledgeReturn) {
+            window.location.href = pledgeReturn;
+            return;
+          }
           routeSignedInUser(
             user,
             requestedPortal,
@@ -221,6 +229,7 @@ export default function LoginPage() {
       );
   }, [
     requestedPortal,
+    pledgeReturn,
   ]);
 
   async function handleLogin(
@@ -292,6 +301,10 @@ export default function LoginPage() {
 
       setSignedIn(true);
 
+      if (pledgeReturn) {
+        window.location.href = pledgeReturn;
+        return;
+      }
       routeSignedInUser(
         user,
         requestedPortal,

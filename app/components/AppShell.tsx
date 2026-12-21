@@ -1675,6 +1675,7 @@ function ManagerNavigation({
     pathname === "/volunteers" ||
     pathname.startsWith("/volunteers/");
   const inOrganizationSection =
+    pathname === "/portal/pledges" ||
     pathname === "/portal/organization-profile" ||
     pathname.startsWith(
       "/portal/organization-profile/"
@@ -1870,6 +1871,8 @@ function ManagerNavigation({
         <ManagerLink href="/portal/organization-profile">
           Organization Profile
         </ManagerLink>
+
+        <ManagerLink href="/portal/pledges">Donation Pledges</ManagerLink>
 
         <ManagerLink href="/portal/team-access">
           Team &amp; Access

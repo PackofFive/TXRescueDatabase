@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
+import { isRescueManagerOrganization, isShelterExpressOrganization } from "@/lib/organization-types";
 
 type Organization = {
   id: string;
   name: string;
+  type: string | null;
   city: string | null;
   state: string | null;
   website: string | null;
@@ -451,6 +453,13 @@ export default function PublicAnimalPage() {
               >
                 Offer Foster / Other Help
               </a>
+
+              {(!animal.outcome_status || animal.outcome_status === "active") &&
+                (isRescueManagerOrganization(animal.organization.type) || isShelterExpressOrganization(animal.organization.type)) && (
+                  <a href={`/pet/${encodeURIComponent(animal.id)}/pledge`} style={secondaryButton}>
+                    Pledge a Donation
+                  </a>
+                )}
 
               {animal.external_listing_url && (
                 <a
