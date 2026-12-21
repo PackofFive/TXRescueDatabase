@@ -168,10 +168,8 @@ export default function AccountPage() {
     <div>
       <p style={eyebrowStyle}>PACK OF FIVE ACCOUNT</p>
       <h1 style={headingStyle}>My Account</h1>
-      <p style={{ ...bodyStyle, maxWidth: 720 }}>
-        Your account signs you into Pack of Five. Volunteer, pet owner,
-        rescue, and administrative profiles remain separate so each area
-        shows only the information appropriate for that role.
+      <p style={{ ...bodyStyle, overflowWrap: "anywhere" }}>
+        Signed in as <strong>{user.email}</strong>
       </p>
 
       {platformAdminInvite && !inviteMessage ? (
@@ -189,10 +187,6 @@ export default function AccountPage() {
       <section style={panelStyle}>
         <h2 style={sectionHeadingStyle}>Account details</h2>
         <a href="/pledges" style={primaryLinkStyle}>My Pledges</a>
-        <div style={detailRowStyle}>
-          <span style={labelStyle}>Email</span>
-          <strong style={valueStyle}>{user.email}</strong>
-        </div>
         <div style={detailRowStyle}>
           <span style={labelStyle}>Account status</span>
           <strong style={approvedBadgeStyle}>
