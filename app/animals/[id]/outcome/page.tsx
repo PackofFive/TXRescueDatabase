@@ -3,6 +3,9 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 
+const shelterReturnOutcomeHelp =
+  "Recording this outcome closes the rescue case. A custody return requires confirmation from the original shelter.";
+
 type OutcomeType =
   | "adopted"
   | "transferred"
@@ -668,6 +671,12 @@ export default function OutcomePage() {
               )}
             </div>
 
+            {outcome.outcome_type === "returned_to_shelter" && (
+              <p style={pageDescription}>
+                {shelterReturnOutcomeHelp} <a href="/portal/shelter-tags/returns">Open Shelter Returns</a> to request a custody return for a completed shelter transfer.
+              </p>
+            )}
+
             {outcome.destination_org_name ? (
               <InfoRow
                 label="Destination organization"
@@ -822,6 +831,9 @@ export default function OutcomePage() {
                   )
                 )}
               </select>
+              {draft.outcomeType === "returned_to_shelter" && (
+                <p style={pageDescription}>{shelterReturnOutcomeHelp}</p>
+              )}
             </Field>
 
             <Field

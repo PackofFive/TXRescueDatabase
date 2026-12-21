@@ -988,6 +988,10 @@ export async function PATCH(
       );
     }
 
+    if (err instanceof Error && "code" in err && err.code === "P0R01") {
+      return NextResponse.json({ error: err.message }, { status: 409 });
+    }
+
     console.error(
       "PATCH animal outcome failed:",
       err
@@ -1157,6 +1161,10 @@ export async function DELETE(
             err.status,
         }
       );
+    }
+
+    if (err instanceof Error && "code" in err && err.code === "P0R01") {
+      return NextResponse.json({ error: err.message }, { status: 409 });
     }
 
     console.error(

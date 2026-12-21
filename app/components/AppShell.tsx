@@ -1310,6 +1310,7 @@ function ShelterExpressShell({ children, user }: { children: ReactNode; user: Ex
             <ManagerLink href="/shelter-express" exact><span style={dashboardLinkContentStyle}><span>Dashboard</span><ShelterCount value={counts.unpublished + counts.offers + counts.reports + counts.partnerReviews} attention /></span></ManagerLink>
             <ManagerLink href="/shelter-express/animals"><span style={dashboardLinkContentStyle}><span>Urgent Animals</span><ShelterCount value={counts.urgentAnimals} /></span></ManagerLink>
             <ManagerLink href="/shelter-express/offers"><span style={dashboardLinkContentStyle}><span>Rescue &amp; Tag Offers</span><ShelterCount value={counts.offers} attention /></span></ManagerLink>
+            <ManagerLink href="/shelter-express/returns">Shelter Returns</ManagerLink>
             <ManagerLink href="/shelter-express/partners">Rescue Partners</ManagerLink>
             <ManagerLink href="/shelter-express/care-partners">Care Partners</ManagerLink>
             <ManagerLink href="/shelter-express/care-partner-assignments">Care Partner Assignments</ManagerLink>
@@ -1908,7 +1909,7 @@ function ManagerNavigation({
         hidden={!shelterTagsOpen}
         style={managerSectionItemsStyle}
       >
-        <ManagerLink href="/portal/shelter-tags">
+        <ManagerLink href="/portal/shelter-tags" exact>
           <span style={dashboardLinkContentStyle}>
             <span>Tag Requests &amp; Transfers</span>
             {dashboardAlerts.shelterTags > 0 ? (
@@ -1918,6 +1919,7 @@ function ManagerNavigation({
             ) : null}
           </span>
         </ManagerLink>
+        <ManagerLink href="/portal/shelter-tags/returns">Shelter Returns</ManagerLink>
       </div>
     </>
   );

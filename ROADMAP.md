@@ -1,8 +1,10 @@
 # Pack of Five roadmap
 
-Updated December 20, 2026.
+Updated December 21, 2026.
 
 ## Care Partner testing and rollout checks
+
+Core live testing is complete. Coverage includes relationship approval, assignment visibility, expiration, suspension, custody transfer, care-note retention, document access, and audit privacy. The current Returned to Shelter outcome closes the rescue case. A formal custody handback through the portal is a separate product decision.
 
 Live checks passed for the CNC and Test Shelter baseline, Max’s care-notes-only assignment, note visibility on both sides, and denial after revocation. Keep session cookies out of GitHub and chat.
 
@@ -42,9 +44,9 @@ Live audit privacy after revocation: CNC could still read all five events for Bi
 - Shared directory listings use one source. Signed-in private notes and relationships are scoped to the authorized organization or account.
 - Retain material records and their audit history. Use archival and addenda where the workflow calls for them.
 
-## Next feature: donation pledges
+## Donation pledges
 
-Local first release implemented: eligible animal profiles offer a separate pledge form, accounts have a private My Pledges view, and rescue owners or administrators can request payment and record receipt in Donation Pledges. The existing donation or supplies offer is still available. Pledges use USD and allow a single record per account and animal to prevent repeat submissions. Supported payments are recorded after they arrive through the recipient's own donation channel. No pledge blocking is implemented. Local PostgreSQL checks covered recipient eligibility, duplicate submissions, cancellation, access boundaries, transfer, and receipt history. The migration and app changes are pending production rollout and live verification.
+Local first release implemented: eligible animal profiles offer a separate pledge form, accounts have a private My Pledges view, and rescue owners or administrators can request payment and record receipt in Donation Pledges. The existing donation or supplies offer is still available. Pledges use USD and allow a single record per account and animal to prevent repeat submissions. Supported payments are recorded after they arrive through the recipient's own donation channel. Local PostgreSQL checks covered recipient eligibility, duplicate submissions, cancellation, access boundaries, transfer, and receipt history. The production rollout and live checks are recorded below.
 
 Today, “Donation or supplies” is a general help offer with contact information and a message. It has no structured amount, payment recipient, fulfillment status, or verified donor identity. Add a dedicated pledge flow and preserve the existing offers, including offers of supplies.
 
@@ -52,7 +54,7 @@ Today, “Donation or supplies” is a general help offer with contact informati
 
 **Private tracking.** Show the donor their own pledges and the receiving organization the pledges assigned to it. Record who changed each status and when. Track pledged, payment requested, received, and closed outcomes. A pledged amount and funds received should be reported separately.
 
-**Follow-through.** Implemented locally. Payment instructions start a 14-day window, with an in-app reminder in My Pledges from day seven. Changing the instructions restarts the window. A receiving rescue owner or administrator may confirm non-fulfillment after the deadline and can record late payment to remove it from the count. Partial and disputed payments should stay open for the rescue to resolve. Two confirmed unfulfilled pledges in a rolling six months pause new pledges. Donors can request a private review in My Pledges, and a platform owner or case administrator can lift the restriction and clear prior counts while retaining the audit history. Existing open payment requests get a fresh window at migration. This release uses in-app reminders and does not schedule email. Payment remains with the receiving rescue. Local database and TypeScript checks passed. GitHub, Neon, deployment, and live testing are pending.
+**Follow-through.** Deployed to production. Payment instructions start a 14-day window, with an in-app reminder in My Pledges from day seven. Changing the instructions restarts the window. A receiving rescue owner or administrator may confirm non-fulfillment after the deadline and can record late payment to remove it from the count. Partial and disputed payments should stay open for the rescue to resolve. Two confirmed unfulfilled pledges in a rolling six months pause new pledges. Donors can request a private review in My Pledges, and a platform owner or case administrator can lift the restriction and clear prior counts while retaining the audit history. Existing open payment requests get a fresh window at migration. This release uses in-app reminders and does not schedule email. Payment remains with the receiving rescue. Local database and TypeScript checks passed. The production rollout and live checks are recorded below.
 
 **First implementation slice.** Build pledge creation and private donor and recipient views through payment recording. Test that an unrelated organization cannot read or update a pledge, the recipient is assigned only once, repeated submissions do not create duplicate pledges, and closing an animal listing does not erase pledge history. Add restriction enforcement after the follow-through rules are confirmed.
 
@@ -65,3 +67,31 @@ Shelter-to-rescue pledge check: A disposable PostgreSQL test found an ambiguous 
 Live shelter-to-rescue check: Applied the column qualification, supported custody event, and neutral placement fixes in Neon. An approved synthetic tag did not expose the $1 pledge to Test Page - Pack Of Five. Confirming the transfer in Rescue Manager moved the synthetic animal into the test rescue, disabled its public listing, and made the pending pledge visible in Donation Pledges. The pledge was left pending for inspection. No payment request, receipt, or money transfer occurred.
 
 Live transferred-pledge follow-up: Test Page - Pack Of Five added instructions explicitly marked as test-only. CNC saw the receiving rescue and those instructions at Payment requested. The rescue recorded a simulated receipt, and both accounts showed Received. No money moved.
+
+Live follow-through checks: Applied `db/migrations/20261220_pledge_follow_through.sql` in Neon. GitHub commit `8b35c84` passed Cloudflare Pages deployment. The donor saw the day-seven reminder, and the rescue saw the unfulfilled confirmation control only on the overdue pledge. A rolled-back production database check rejected an early confirmation and a new pledge after two confirmed misses. In the live app, the donor requested review, an administrator approved it, and the donor saw the restriction lifted and saved a new $1 pledge. The test pledges were canceled and the synthetic listing unpublished. No money moved.
+
+### Pledge regression checklist
+
+Passed locally December 21, 2026, using the application pledge and review handlers with simulated sessions and a disposable PostgreSQL database. The checks used synthetic pledges and a simulated receipt. Production records were untouched.
+
+- [x] Decline a review for a donor with two counted misses. Verify the donor endpoint returns the decision and a new pledge is still rejected.
+- [x] Simulate the rescue recording full late payment on one of two counted misses. Verify the pledge switches to Received, the count drops to one, and the donor can pledge again.
+- [x] Move one of two confirmed misses across the rolling six-month boundary in a disposable test fixture. Verify the count drops to one and the pledge stays in history.
+
+Use synthetic pledges and simulated receipts for these checks.
+
+## Live Care Partner custody verification
+
+Test Shelter created a private synthetic animal and a separate care-notes-only assignment for CNC. CNC saved a non-clinical test note and both accounts could read it. Simulating custody transfer to the test rescue in production Neon automatically revoked the assignment. CNC’s direct care-notes link denied access while Test Shelter could still read the original note. After the synthetic animal returned to Test Shelter, the assignment remained revoked and CNC’s old link still denied access. Test Shelter retained the note. The custody changes were simulated in Neon and access was checked in both live portals.
+
+Live screen check completed December 21, 2026. A separate care-notes-only assignment and note were created for the private synthetic animal. An approved synthetic tag was prepared in Neon so the draft could stay private. The test rescue used Confirm Animal Received in Rescue Manager, which revoked the assignment. The rescue then recorded Returned to Shelter, closing the rescue case without changing the custodian. CNC's original note link denied access both after transfer and after the outcome. In Shelter Express, Test Shelter confirmed that the exact assignment still showed Revoked and opened the original test note.
+
+## Homepage portal layout
+
+Verified on the live homepage December 21, 2026. The organization cards appear in the requested order: Rescue Manager, Volunteer Portal, Care Partner Portal, and Shelter Express. Pet Owner has a dedicated section and prominent sign-in button below the cards.
+
+## Shelter custody handback
+
+Implemented locally on December 21, 2026. For a completed shelter tag transfer, the rescue records Returned to Shelter and requests the return under Shelter Tags. Only an owner or administrator at the original shelter can confirm receipt. Confirmation creates a private shelter intake linked to an audited return and leaves the rescue's closed file and private records with the rescue. Prior Care Partner assignments remain revoked, and confirmation revokes any active assignment on the rescue file. Retries reuse the confirmed intake.
+
+The application handlers and migration passed a disposable PostgreSQL test using a synthetic animal. The test covered organization boundaries, receipt before request, duplicate requests and confirmations, shelter intake privacy, a retained care note, old and active assignment revocation, and rejection of reopening the confirmed rescue case. GitHub, Neon production, Cloudflare, and live portal verification are pending. Apply the migration before deploying the application changes.
