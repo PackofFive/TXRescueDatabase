@@ -104,7 +104,9 @@ Deployed and verified December 21, 2026. The Shelter Express sign-in accepts bot
 
 Account clarity follow-up deployed through Cloudflare in GitHub commit `c63fba8`. A live signed-in session showed the email immediately below the My Account title. TypeScript verification passed. No Neon migration was required.
 
-Password-reset navigation follow-up implemented locally. Starting a reset from a portal sign-in keeps that portal on the request page, the email link, and the return to sign-in. Existing links without a portal continue to open the default sign-in. TypeScript and portal-link checks passed. GitHub, deployment, and live email verification are pending. No Neon migration is required.
+Password-reset navigation follow-up deployed through Cloudflare in GitHub commit `ea2eaad`. Starting a reset from a portal sign-in keeps that portal on the request page, the email link, and the return to sign-in. Existing links without a portal continue to open the default sign-in. TypeScript and portal-link checks passed. The delivered CNC test email opened the reset form, and Back to Sign In returned to Care Partner. The test left the password unchanged. No Neon migration was required.
+
+Password-reset confirmation now shows the email address the user entered so they can identify the inbox or correct a typo. The same generic response still applies to every address. Implemented locally and TypeScript passed. GitHub and deployment are pending.
 
 ## Private tools on the shared directory
 

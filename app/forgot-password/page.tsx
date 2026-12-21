@@ -43,14 +43,12 @@ function ForgotPasswordForm() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "The request could not be completed.");
       setMessage(data.message);
-      setEmail("");
       setSent(true);
     } catch (reason) {
       console.error("Password reset request response was interrupted:", reason);
       setMessage(
         "If that email belongs to a Pack of Five account, a secure reset link has been sent."
       );
-      setEmail("");
       setSent(true);
     } finally {
       setSubmitting(false);
@@ -76,6 +74,7 @@ function ForgotPasswordForm() {
             type="email"
             autoComplete="email"
             required
+            disabled={submitting}
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             style={inputStyle}
@@ -85,7 +84,20 @@ function ForgotPasswordForm() {
           </button>
         </form> : null}
 
-        {message ? <div role="status" style={successStyle}><strong>Check your email</strong><span>{message}</span><span>The link expires after one hour. Check your spam or junk folder if it does not arrive.</span><div style={confirmationActionsStyle}><a href={signInHref} style={signInLinkStyle}>Back to Sign In</a><button type="button" onClick={() => { setSent(false); setMessage(""); setError(""); }} style={differentEmailButtonStyle}>Use a different email</button></div></div> : null}
+        {message ? (
+          <div role="status" style={successStyle}>
+            <strong>Check your email</strong>
+            <span style={{ overflowWrap: "anywhere" }}>Email entered: <strong>{email.trim()}</strong></span>
+            <span>{message}</span>
+            <span>The link expires after one hour. Check your spam or junk folder if it does not arrive.</span>
+            <div style={confirmationActionsStyle}>
+              <a href={signInHref} style={signInLinkStyle}>Back to Sign In</a>
+              <button type="button" onClick={() => { setEmail(""); setSent(false); setMessage(""); setError(""); }} style={differentEmailButtonStyle}>
+                Use a different email
+              </button>
+            </div>
+          </div>
+        ) : null}
         {error ? <div role="alert" style={errorStyle}>{error}</div> : null}
 
         <p style={securityNoteStyle}>
