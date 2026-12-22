@@ -175,6 +175,14 @@ function directoryOrganizationType(value: string | null) {
   return type === "Rescue" ? "Animal Rescue" : type;
 }
 
+function normalizeDirectorySearch(value: string) {
+  return value
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/[\p{P}\s]+/gu, " ")
+    .trim();
+}
+
 function directoryFilterParams(query: string, region: string, species: string, capability: string, organizationType: string, verifiedOnly: boolean) {
   const params = new URLSearchParams();
   if (query.trim()) params.set("q", query.trim());
@@ -629,35 +637,16 @@ export default function DirectoryPage() {
         return [];
       }
 
-      const q =
-        query
-          .trim()
-          .toLowerCase();
+      const q = normalizeDirectorySearch(query);
 
       return orgs.filter(
         (o) => {
           if (q) {
-            const haystack =
-              [
-                o.name,
-                o.city,
-                o.county,
-                o.specialty,
-                o.service_area,
-              ]
-                .filter(
-                  Boolean
-                )
-                .join(" ")
-                .toLowerCase();
+            const haystack = normalizeDirectorySearch(
+              [o.name, o.city, o.county, o.specialty, o.service_area].filter(Boolean).join(" ")
+            );
 
-            if (
-              !haystack.includes(
-                q
-              )
-            ) {
-              return false;
-            }
+            if (!haystack.includes(q)) return false;
           }
 
           if (

@@ -154,7 +154,9 @@ The directory card Escape shortcut is live through Cloudflare in GitHub commit `
 
 Collapse all details is live through Cloudflare in GitHub commit `26aa9cd`. On the public directory, it was hidden with zero or one open card and appeared with two. Clicking it closed both cards and preserved the Austin search and Central Texas filter. No Neon migration was required.
 
-The directory now offers a Skip to directory results link on keyboard focus. It moves focus past the alphabet shortcuts and filters to the results section. Implemented locally. GitHub, deployment, and live verification are pending. No Neon migration is required.
+Skip to directory results is live through Cloudflare in GitHub commit `15a344c`. Live keyboard testing confirmed that Tab revealed the link and Enter moved focus to the Directory results region. No Neon migration was required.
+
+Directory text search now ignores punctuation and extra whitespace when matching listings. Implemented locally. GitHub, deployment, and live verification are pending. No Neon migration is required.
 
 The public directory uses one organization catalog. Shelter Express stores its private partner reviews separately in the same database. The first directory integration is live: expanding a saved partner's public listing while signed in to the owning shelter displays its private status, notes, and review date. Editing remains in Rescue Partners. The private lookup is scoped to an active, authorized membership and the viewing shelter's own record. Synthetic database checks passed for two shelters, unauthorized staff, a rescue account, and signed-out access. No migration is required. GitHub commit `400dac9` passed the Cloudflare Pages deployment check on December 21, 2026. Test Shelter saw its existing private note on the expanded Test Page - Pack Of Five listing. The signed-in test rescue and a signed-out private browser could see the public listing and received no shelter note from the private endpoint. The saved note was unchanged.
 
