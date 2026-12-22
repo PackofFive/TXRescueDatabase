@@ -185,11 +185,23 @@ function normalizeDirectorySearch(value: string) {
     .trim();
 }
 
-function directoryFilterParams(query: string, region: string, county: string, species: string, capability: string, organizationType: string, verifiedOnly: boolean) {
+function matchesDirectoryLocation(organization: Org, region: string, county: string, city: string) {
+  return (!region || organization.region === region) &&
+    (!county || organization.county?.trim() === county) &&
+    (!city || organization.city?.trim() === city);
+}
+
+function locationOptions(organizations: Org[], field: "county" | "city") {
+  const names = organizations.map((organization) => organization[field]?.trim() ?? "").filter(Boolean);
+  return [...new Set(names)].sort((a, b) => a.localeCompare(b));
+}
+
+function directoryFilterParams(query: string, region: string, county: string, city: string, species: string, capability: string, organizationType: string, verifiedOnly: boolean) {
   const params = new URLSearchParams();
   if (query.trim()) params.set("q", query.trim());
   if (region) params.set("region", region);
   if (county) params.set("county", county);
+  if (city) params.set("city", city);
   if (species) params.set("species", species);
   if (capability) params.set("capability", capability);
   if (organizationType) params.set("type", organizationType);
@@ -260,6 +272,7 @@ export default function DirectoryPage() {
     );
 
   const [countyFilter, setCountyFilter] = useState(() => searchParams.get("county")?.trim() ?? "");
+  const [cityFilter, setCityFilter] = useState(() => searchParams.get("city")?.trim() ?? "");
 
   const [
     speciesFilter,
@@ -292,10 +305,11 @@ export default function DirectoryPage() {
       "open"
     );
 
-  const hasDirectoryFilters = Boolean(query.trim() || regionFilter || countyFilter || speciesFilter || capabilityFilter || organizationTypeFilter || verifiedOnly);
+  const hasDirectoryFilters = Boolean(query.trim() || regionFilter || countyFilter || cityFilter || speciesFilter || capabilityFilter || organizationTypeFilter || verifiedOnly);
   const activeFilters = [
     { name: "region", label: regionFilter, clear: () => setRegionFilter("") },
     { name: "county", label: countyFilter, clear: () => setCountyFilter("") },
+    { name: "city", label: cityFilter, clear: () => setCityFilter("") },
     { name: "species", label: speciesFilter, clear: () => setSpeciesFilter("") },
     { name: "organization type", label: organizationTypeFilter, clear: () => setOrganizationTypeFilter("") },
     {
@@ -324,7 +338,7 @@ export default function DirectoryPage() {
 
   async function copySearchLink() {
     const url = new URL("/organizations", window.location.origin);
-    url.search = directoryFilterParams(query, regionFilter, countyFilter, speciesFilter, capabilityFilter, organizationTypeFilter, verifiedOnly).toString();
+    url.search = directoryFilterParams(query, regionFilter, countyFilter, cityFilter, speciesFilter, capabilityFilter, organizationTypeFilter, verifiedOnly).toString();
 
     try {
       await navigator.clipboard.writeText(url.toString());
@@ -334,15 +348,20 @@ export default function DirectoryPage() {
     }
   }
 
-  function clearDirectoryFilters() {
-    setQuery("");
+  function clearLocationFilters() {
     setRegionFilter("");
     setCountyFilter("");
+    setCityFilter("");
+    directorySearchRef.current?.focus();
+  }
+
+  function clearDirectoryFilters() {
+    setQuery("");
+    clearLocationFilters();
     setSpeciesFilter("");
     setCapabilityFilter("");
     setOrganizationTypeFilter("");
     setVerifiedOnly(false);
-    directorySearchRef.current?.focus();
   }
 
   const [
@@ -445,7 +464,7 @@ export default function DirectoryPage() {
       return;
     }
 
-    const params = directoryFilterParams(query, regionFilter, countyFilter, speciesFilter, capabilityFilter, organizationTypeFilter, verifiedOnly);
+    const params = directoryFilterParams(query, regionFilter, countyFilter, cityFilter, speciesFilter, capabilityFilter, organizationTypeFilter, verifiedOnly);
     setCopyFeedback(null);
 
     /*
@@ -488,6 +507,7 @@ export default function DirectoryPage() {
     query,
     regionFilter,
     countyFilter,
+    cityFilter,
     speciesFilter,
     capabilityFilter,
     organizationTypeFilter,
@@ -624,10 +644,37 @@ export default function DirectoryPage() {
       ).sort();
     }, [orgs]);
 
-  const counties = useMemo(() => {
-    const names = (orgs ?? []).map(({ county }) => county?.trim() ?? "").filter(Boolean);
-    return [...new Set(names)].sort((a, b) => a.localeCompare(b));
-  }, [orgs]);
+  const organizationsInRegion = useMemo(
+    () => (orgs ?? []).filter((organization) => !regionFilter || organization.region === regionFilter),
+    [orgs, regionFilter]
+  );
+
+  const counties = locationOptions(organizationsInRegion, "county");
+  const cities = locationOptions(
+    organizationsInRegion.filter((organization) => !countyFilter || organization.county?.trim() === countyFilter),
+    "city"
+  );
+
+  function selectRegion(region: string) {
+    setRegionFilter(region);
+    if (!orgs) return;
+
+    const inRegion = orgs.filter((organization) => !region || organization.region === region);
+    const county = countyFilter && inRegion.some((organization) => organization.county?.trim() === countyFilter)
+      ? countyFilter
+      : "";
+    setCountyFilter(county);
+    if (cityFilter && !inRegion.some((organization) => matchesDirectoryLocation(organization, "", county, cityFilter))) {
+      setCityFilter("");
+    }
+  }
+
+  function selectCounty(county: string) {
+    setCountyFilter(county);
+    if (orgs && cityFilter && !organizationsInRegion.some((organization) => matchesDirectoryLocation(organization, "", county, cityFilter))) {
+      setCityFilter("");
+    }
+  }
 
   const organizationTypes = useMemo(() => {
     const types = (orgs ?? []).map(({ org_type }) => directoryOrganizationType(org_type)).filter(Boolean);
@@ -647,18 +694,6 @@ export default function DirectoryPage() {
   const filterMatches = useMemo(() => {
     return (orgs ?? []).filter(
       (o) => {
-        if (
-          regionFilter &&
-          o.region !==
-            regionFilter
-        ) {
-          return false;
-        }
-
-        if (countyFilter && o.county?.trim() !== countyFilter) {
-          return false;
-        }
-
         if (
           speciesFilter &&
           !(
@@ -705,7 +740,7 @@ export default function DirectoryPage() {
         return true;
       }
     );
-  }, [orgs, regionFilter, countyFilter, speciesFilter, capabilityFilter, organizationTypeFilter]);
+  }, [orgs, speciesFilter, capabilityFilter, organizationTypeFilter]);
 
   const matchingOrganizations = useMemo(() => {
     const normalizedQuery = normalizeDirectorySearch(query);
@@ -733,13 +768,17 @@ export default function DirectoryPage() {
     return [...exactMatches, ...otherMatches];
   }, [filterMatches, query]);
 
-  const filtered = verifiedOnly
-    ? matchingOrganizations.filter((organization) => organization.is_claimed)
-    : matchingOrganizations;
+  const locationMatches = (organization: Org) =>
+    matchesDirectoryLocation(organization, regionFilter, countyFilter, cityFilter);
+  const verificationMatches = (organization: Org) => !verifiedOnly || organization.is_claimed;
+  const searchAndLocationMatches = matchingOrganizations.filter(locationMatches);
+  const filtered = searchAndLocationMatches.filter(verificationMatches);
   const verificationHidesAllMatches =
-    verifiedOnly && matchingOrganizations.length > 0 && filtered.length === 0;
+    verifiedOnly && searchAndLocationMatches.length > 0 && filtered.length === 0;
   const canClearSearchText = filtered.length === 0 && Boolean(query.trim()) &&
-    filterMatches.some((organization) => !verifiedOnly || organization.is_claimed);
+    filterMatches.some((organization) => locationMatches(organization) && verificationMatches(organization));
+  const canRemoveLocationFilters = filtered.length === 0 && Boolean(regionFilter || countyFilter || cityFilter) &&
+    matchingOrganizations.some(verificationMatches);
 
   /* =====================================================
      ALPHABET
@@ -856,7 +895,7 @@ export default function DirectoryPage() {
   function adoptableHref(
     org: Org
   ) {
-    const params = directoryFilterParams(query, regionFilter, countyFilter, speciesFilter, capabilityFilter, organizationTypeFilter, verifiedOnly);
+    const params = directoryFilterParams(query, regionFilter, countyFilter, cityFilter, speciesFilter, capabilityFilter, organizationTypeFilter, verifiedOnly);
 
     if (
       expanded.has(
@@ -1614,11 +1653,7 @@ export default function DirectoryPage() {
           value={
             regionFilter
           }
-          onChange={(e) =>
-            setRegionFilter(
-              e.target.value
-            )
-          }
+          onChange={(event) => selectRegion(event.target.value)}
         >
           <option value="">
             All regions
@@ -1644,13 +1679,26 @@ export default function DirectoryPage() {
           className="txdir-select"
           aria-label="Filter by county"
           value={countyFilter}
-          onChange={(event) => setCountyFilter(event.target.value)}
+          onChange={(event) => selectCounty(event.target.value)}
         >
           <option value="">All counties</option>
           {countyFilter && !counties.includes(countyFilter) && (
             <option value={countyFilter}>{countyFilter}</option>
           )}
           {counties.map((county) => <option key={county} value={county}>{county}</option>)}
+        </select>
+
+        <select
+          className="txdir-select"
+          aria-label="Filter by city"
+          value={cityFilter}
+          onChange={(event) => setCityFilter(event.target.value)}
+        >
+          <option value="">All cities</option>
+          {cityFilter && !cities.includes(cityFilter) && (
+            <option value={cityFilter}>{cityFilter}</option>
+          )}
+          {cities.map((city) => <option key={city} value={city}>{city}</option>)}
         </select>
 
         <select
@@ -1832,6 +1880,11 @@ export default function DirectoryPage() {
                   setQuery("");
                   directorySearchRef.current?.focus();
                 }}>Clear search text</button>
+              )}
+              {canRemoveLocationFilters && (
+                <button type="button" className="txdir-search-action" onClick={clearLocationFilters}>
+                  Remove location filters
+                </button>
               )}
             </div>
           ) : (
