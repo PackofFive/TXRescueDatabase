@@ -1299,6 +1299,7 @@ export default function DirectoryPage() {
         }
 
         .txdir-card:focus,
+        .txdir-card :is(a, button):focus-visible,
         .txdir-card-top:focus-visible,
         .txdir-back-to-top:focus-visible,
         .txdir-alpha-btn:focus-visible {
