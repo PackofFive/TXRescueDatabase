@@ -1494,6 +1494,10 @@ export default function DirectoryPage() {
             All regions
           </option>
 
+          {orgs === null && regionFilter && !regions.includes(regionFilter) ? (
+            <option value={regionFilter}>{regionFilter}</option>
+          ) : null}
+
           {regions.map(
             (r) => (
               <option
