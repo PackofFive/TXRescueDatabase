@@ -639,16 +639,16 @@ export default function DirectoryPage() {
         return [];
       }
 
-      const q = normalizeDirectorySearch(query);
+      const searchWords = normalizeDirectorySearch(query).split(" ").filter(Boolean);
 
       return orgs.filter(
         (o) => {
-          if (q) {
+          if (searchWords.length > 0) {
             const haystack = normalizeDirectorySearch(
               [o.name, o.city, o.county, o.specialty, o.service_area].filter(Boolean).join(" ")
             );
 
-            if (!haystack.includes(q)) return false;
+            if (!searchWords.every((word) => haystack.includes(word))) return false;
           }
 
           if (
