@@ -327,6 +327,10 @@ export default function DirectoryPage() {
       Org[] | null
     >(null);
 
+  const unavailableListing =
+    orgs !== null && expanded.size > 0 &&
+    Array.from(expanded).some((id) => !orgs.some((organization) => organization.id === id));
+
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
 
@@ -1265,6 +1269,12 @@ export default function DirectoryPage() {
           cursor: pointer;
         }
 
+        .txdir-browse-directory {
+          display: inline-flex;
+          align-items: center;
+          text-decoration: none;
+        }
+
         .txdir-card:focus,
         .txdir-card-top:focus-visible,
         .txdir-back-to-top:focus-visible,
@@ -1671,6 +1681,14 @@ export default function DirectoryPage() {
         <p role="status">Loading organizations…</p>
       ) : (
         <>
+          {unavailableListing && (
+            <div className="txdir-empty">
+              <p role="status">This organization listing is unavailable.</p>
+              <a className="txdir-search-action txdir-browse-directory" href="/organizations">
+                Browse directory
+              </a>
+            </div>
+          )}
           <div className="txdir-results-toolbar">
             <div className="txdir-results-count" role="status" aria-atomic="true">
               {filtered.length} of {orgs.length} organizations
