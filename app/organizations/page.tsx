@@ -170,6 +170,15 @@ function resourceStatusClass(
    DIRECTORY
 ========================================================= */
 
+function directoryFilterParams(query: string, region: string, species: string, capability: string) {
+  const params = new URLSearchParams();
+  if (query.trim()) params.set("q", query.trim());
+  if (region) params.set("region", region);
+  if (species) params.set("species", species);
+  if (capability) params.set("capability", capability);
+  return params;
+}
+
 export default function DirectoryPage() {
   const searchParams =
     useSearchParams();
@@ -235,7 +244,20 @@ export default function DirectoryPage() {
       "open"
     );
 
-  const hasDirectoryFilters = Boolean(query || regionFilter || speciesFilter || capabilityFilter);
+  const hasDirectoryFilters = Boolean(query.trim() || regionFilter || speciesFilter || capabilityFilter);
+  const [copyFeedback, setCopyFeedback] = useState("");
+
+  async function copySearchLink() {
+    const url = new URL("/organizations", window.location.origin);
+    url.search = directoryFilterParams(query, regionFilter, speciesFilter, capabilityFilter).toString();
+
+    try {
+      await navigator.clipboard.writeText(url.toString());
+      setCopyFeedback("Search link copied.");
+    } catch {
+      setCopyFeedback("Couldn’t copy the search link. Try again or copy the address from your browser.");
+    }
+  }
 
   function clearDirectoryFilters() {
     setQuery("");
@@ -341,44 +363,8 @@ export default function DirectoryPage() {
       return;
     }
 
-    const params =
-      new URLSearchParams();
-
-    if (
-      query.trim()
-    ) {
-      params.set(
-        "q",
-        query.trim()
-      );
-    }
-
-    if (
-      regionFilter
-    ) {
-      params.set(
-        "region",
-        regionFilter
-      );
-    }
-
-    if (
-      speciesFilter
-    ) {
-      params.set(
-        "species",
-        speciesFilter
-      );
-    }
-
-    if (
-      capabilityFilter
-    ) {
-      params.set(
-        "capability",
-        capabilityFilter
-      );
-    }
+    const params = directoryFilterParams(query, regionFilter, speciesFilter, capabilityFilter);
+    setCopyFeedback("");
 
     /*
       Preserve one expanded
@@ -1204,7 +1190,7 @@ export default function DirectoryPage() {
         }
 
         .txdir-empty button,
-        .txdir-clear-filters {
+        .txdir-search-action {
           min-height: 44px;
           padding: 8px 14px;
           border: 1px solid #1E3A5F;
@@ -1601,9 +1587,15 @@ export default function DirectoryPage() {
               {filtered.length} of {orgs.length} organizations
             </div>
             {hasDirectoryFilters ? (
-              <button type="button" className="txdir-clear-filters" onClick={clearDirectoryFilters}>
-                Clear search and filters
-              </button>
+              <>
+                <button type="button" className="txdir-search-action" onClick={clearDirectoryFilters}>
+                  Clear search and filters
+                </button>
+                <button type="button" className="txdir-search-action" onClick={copySearchLink}>
+                  Copy search link
+                </button>
+                <span role="status">{copyFeedback}</span>
+              </>
             ) : null}
           </div>
 
