@@ -965,10 +965,17 @@ export default function DirectoryPage() {
           outline-offset: 1px;
         }
 
+        .txdir-results-toolbar {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 8px 14px;
+          margin-bottom: 10px;
+        }
+
         .txdir-results-count {
           font-size: 12px;
           color: #4A5D75;
-          margin-bottom: 10px;
           font-family: monospace;
         }
 
@@ -1196,7 +1203,8 @@ export default function DirectoryPage() {
           color: #4A5D75;
         }
 
-        .txdir-empty button {
+        .txdir-empty button,
+        .txdir-clear-filters {
           min-height: 44px;
           padding: 8px 14px;
           border: 1px solid #1E3A5F;
@@ -1588,20 +1596,22 @@ export default function DirectoryPage() {
         <p role="status">Loading organizations…</p>
       ) : (
         <>
-          <div className="txdir-results-count" role="status" aria-atomic="true">
-            {filtered.length} of{" "}
-            {orgs.length}{" "}
-            organizations
+          <div className="txdir-results-toolbar">
+            <div className="txdir-results-count" role="status" aria-atomic="true">
+              {filtered.length} of {orgs.length} organizations
+            </div>
+            {hasDirectoryFilters ? (
+              <button type="button" className="txdir-clear-filters" onClick={clearDirectoryFilters}>
+                Clear search and filters
+              </button>
+            ) : null}
           </div>
 
           {filtered.length ===
           0 ? (
             <div className="txdir-empty">
               {hasDirectoryFilters ? (
-                <>
-                  <p>No organizations match your search or filters.</p>
-                  <button type="button" onClick={clearDirectoryFilters}>Clear search and filters</button>
-                </>
+                <p>No organizations match your search or filters.</p>
               ) : (
                 <p>No organizations are available.</p>
               )}
