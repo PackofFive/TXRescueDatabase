@@ -170,6 +170,11 @@ function resourceStatusClass(
    DIRECTORY
 ========================================================= */
 
+function directoryOrganizationType(value: string | null) {
+  const type = value?.trim() ?? "";
+  return type === "Rescue" ? "Animal Rescue" : type;
+}
+
 function directoryFilterParams(query: string, region: string, species: string, capability: string, organizationType: string) {
   const params = new URLSearchParams();
   if (query.trim()) params.set("q", query.trim());
@@ -240,7 +245,7 @@ export default function DirectoryPage() {
         ) ?? ""
     );
 
-  const [organizationTypeFilter, setOrganizationTypeFilter] = useState(() => searchParams.get("type") ?? "");
+  const [organizationTypeFilter, setOrganizationTypeFilter] = useState(() => directoryOrganizationType(searchParams.get("type")));
 
   const initialOpen =
     searchParams.get(
@@ -555,7 +560,7 @@ export default function DirectoryPage() {
     }, [orgs]);
 
   const organizationTypes = useMemo(() => {
-    const types = (orgs ?? []).map(({ org_type }) => org_type?.trim()).filter((type): type is string => Boolean(type));
+    const types = (orgs ?? []).map(({ org_type }) => directoryOrganizationType(org_type)).filter(Boolean);
     return [...new Set(types)].sort((a, b) => a.localeCompare(b));
   }, [orgs]);
 
@@ -626,7 +631,7 @@ export default function DirectoryPage() {
             return false;
           }
 
-          if (organizationTypeFilter && o.org_type?.trim() !== organizationTypeFilter) {
+          if (organizationTypeFilter && directoryOrganizationType(o.org_type) !== organizationTypeFilter) {
             return false;
           }
 
