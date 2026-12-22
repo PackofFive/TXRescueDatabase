@@ -319,6 +319,7 @@ export default function DirectoryPage() {
     },
     { name: "verification", label: verifiedOnly ? "Verified organizations only" : "", clear: () => setVerifiedOnly(false) },
   ].filter(({ label }) => Boolean(label));
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [copyFeedback, setCopyFeedback] = useState<LinkCopyFeedback | null>(null);
 
   const [organizationLinkFeedback, setOrganizationLinkFeedback] = useState<(LinkCopyFeedback & { id: string }) | null>(null);
@@ -1041,6 +1042,14 @@ export default function DirectoryPage() {
           flex-wrap: wrap;
         }
 
+        .txdir-filter-toggle {
+          display: none;
+        }
+
+        .txdir-filter-panel {
+          display: contents;
+        }
+
         .txdir-input,
         .txdir-select {
           background: #fff;
@@ -1363,6 +1372,7 @@ export default function DirectoryPage() {
           text-decoration: none;
         }
 
+        .txdir-filter-toggle:focus-visible,
         .txdir-card:focus,
         .txdir-card :is(a, button):focus-visible,
         .txdir-card-top:focus-visible,
@@ -1464,7 +1474,37 @@ export default function DirectoryPage() {
 
           .txdir-input,
           .txdir-select {
+            box-sizing: border-box;
+            min-width: 0;
             width: 100%;
+            font-size: 16px;
+          }
+
+          .txdir-filter-toggle {
+            display: inline-block;
+          }
+
+          .txdir-filter-panel {
+            display: grid;
+            flex-basis: 100%;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 8px;
+          }
+
+          .txdir-filter-panel[data-open="false"] {
+            display: none;
+          }
+
+          .txdir-filter-panel .txdir-select {
+            min-height: 44px;
+          }
+
+          .txdir-results-toolbar {
+            gap: 8px;
+          }
+
+          .txdir-results-count {
+            flex-basis: 100%;
           }
         }
       `}</style>
@@ -1647,144 +1687,155 @@ export default function DirectoryPage() {
           }
         />
 
-        <select
-          className="txdir-select"
-          aria-label="Filter by region"
-          value={
-            regionFilter
-          }
-          onChange={(event) => selectRegion(event.target.value)}
+        <button
+          type="button"
+          className="txdir-search-action txdir-filter-toggle"
+          aria-expanded={mobileFiltersOpen}
+          aria-controls="directory-filter-panel"
+          onClick={() => setMobileFiltersOpen((open) => !open)}
         >
-          <option value="">
-            All regions
-          </option>
+          Filters{activeFilters.length > 0 ? ` (${activeFilters.length})` : ""}
+        </button>
+        <div id="directory-filter-panel" className="txdir-filter-panel" data-open={mobileFiltersOpen}>
+          <select
+            className="txdir-select"
+            aria-label="Filter by region"
+            value={
+              regionFilter
+            }
+            onChange={(event) => selectRegion(event.target.value)}
+          >
+            <option value="">
+              All regions
+            </option>
 
-          {orgs === null && regionFilter && !regions.includes(regionFilter) ? (
-            <option value={regionFilter}>{regionFilter}</option>
-          ) : null}
+            {orgs === null && regionFilter && !regions.includes(regionFilter) ? (
+              <option value={regionFilter}>{regionFilter}</option>
+            ) : null}
 
-          {regions.map(
-            (r) => (
-              <option
-                key={r}
-                value={r}
-              >
-                {r}
-              </option>
-            )
-          )}
-        </select>
+            {regions.map(
+              (r) => (
+                <option
+                  key={r}
+                  value={r}
+                >
+                  {r}
+                </option>
+              )
+            )}
+          </select>
 
-        <select
-          className="txdir-select"
-          aria-label="Filter by county"
-          value={countyFilter}
-          onChange={(event) => selectCounty(event.target.value)}
-        >
-          <option value="">All counties</option>
-          {countyFilter && !counties.includes(countyFilter) && (
-            <option value={countyFilter}>{countyFilter}</option>
-          )}
-          {counties.map((county) => <option key={county} value={county}>{county}</option>)}
-        </select>
+          <select
+            className="txdir-select"
+            aria-label="Filter by county"
+            value={countyFilter}
+            onChange={(event) => selectCounty(event.target.value)}
+          >
+            <option value="">All counties</option>
+            {countyFilter && !counties.includes(countyFilter) && (
+              <option value={countyFilter}>{countyFilter}</option>
+            )}
+            {counties.map((county) => <option key={county} value={county}>{county}</option>)}
+          </select>
 
-        <select
-          className="txdir-select"
-          aria-label="Filter by city"
-          value={cityFilter}
-          onChange={(event) => setCityFilter(event.target.value)}
-        >
-          <option value="">All cities</option>
-          {cityFilter && !cities.includes(cityFilter) && (
-            <option value={cityFilter}>{cityFilter}</option>
-          )}
-          {cities.map((city) => <option key={city} value={city}>{city}</option>)}
-        </select>
+          <select
+            className="txdir-select"
+            aria-label="Filter by city"
+            value={cityFilter}
+            onChange={(event) => setCityFilter(event.target.value)}
+          >
+            <option value="">All cities</option>
+            {cityFilter && !cities.includes(cityFilter) && (
+              <option value={cityFilter}>{cityFilter}</option>
+            )}
+            {cities.map((city) => <option key={city} value={city}>{city}</option>)}
+          </select>
 
-        <select
-          className="txdir-select"
-          aria-label="Filter by species"
-          value={
-            speciesFilter
-          }
-          onChange={(e) =>
-            setSpeciesFilter(
-              e.target.value
-            )
-          }
-        >
-          <option value="">
-            All species
-          </option>
+          <select
+            className="txdir-select"
+            aria-label="Filter by species"
+            value={
+              speciesFilter
+            }
+            onChange={(e) =>
+              setSpeciesFilter(
+                e.target.value
+              )
+            }
+          >
+            <option value="">
+              All species
+            </option>
 
-          {speciesOptions.map(
-            (s) => (
-              <option
-                key={s}
-                value={s}
-              >
-                {s}
-              </option>
-            )
-          )}
-        </select>
+            {speciesOptions.map(
+              (s) => (
+                <option
+                  key={s}
+                  value={s}
+                >
+                  {s}
+                </option>
+              )
+            )}
+          </select>
 
-        <select
-          className="txdir-select"
-          aria-label="Filter by capability"
-          value={
-            capabilityFilter
-          }
-          onChange={(e) =>
-            setCapabilityFilter(
-              e.target.value
-            )
-          }
-        >
-          <option value="">
-            Any capability
-          </option>
+          <select
+            className="txdir-select"
+            aria-label="Filter by capability"
+            value={
+              capabilityFilter
+            }
+            onChange={(e) =>
+              setCapabilityFilter(
+                e.target.value
+              )
+            }
+          >
+            <option value="">
+              Any capability
+            </option>
 
-          {CAPABILITY_FIELDS.map(
-            (f) => (
-              <option
-                key={
-                  f.key
-                }
-                value={
-                  f.key
-                }
-              >
-                {f.label} (Yes)
-              </option>
-            )
-          )}
-        </select>
-        <select
-          className="txdir-select"
-          aria-label="Filter by organization type"
-          value={organizationTypeFilter}
-          onChange={(event) => setOrganizationTypeFilter(event.target.value)}
-        >
-          <option value="">All organization types</option>
-          {organizationTypeFilter && !organizationTypes.includes(organizationTypeFilter) ? (
-            <option value={organizationTypeFilter}>{organizationTypeFilter}</option>
-          ) : null}
-          {organizationTypes.map((type) => <option key={type} value={type}>{type}</option>)}
-        </select>
-        <div className="txdir-verification-option">
-          <label className="txdir-select txdir-verification-filter">
-            <input
-              type="checkbox"
-              checked={verifiedOnly}
-              aria-describedby="txdir-verification-help"
-              onChange={(event) => setVerifiedOnly(event.target.checked)}
-            />
-            Verified organizations only
-          </label>
-          <small id="txdir-verification-help">
-            Org-Verified means the organization has claimed its directory listing.
-          </small>
+            {CAPABILITY_FIELDS.map(
+              (f) => (
+                <option
+                  key={
+                    f.key
+                  }
+                  value={
+                    f.key
+                  }
+                >
+                  {f.label} (Yes)
+                </option>
+              )
+            )}
+          </select>
+          <select
+            className="txdir-select"
+            aria-label="Filter by organization type"
+            value={organizationTypeFilter}
+            onChange={(event) => setOrganizationTypeFilter(event.target.value)}
+          >
+            <option value="">All organization types</option>
+            {organizationTypeFilter && !organizationTypes.includes(organizationTypeFilter) ? (
+              <option value={organizationTypeFilter}>{organizationTypeFilter}</option>
+            ) : null}
+            {organizationTypes.map((type) => <option key={type} value={type}>{type}</option>)}
+          </select>
+          <div className="txdir-verification-option">
+            <label className="txdir-select txdir-verification-filter">
+              <input
+                type="checkbox"
+                checked={verifiedOnly}
+                aria-describedby="txdir-verification-help"
+                onChange={(event) => setVerifiedOnly(event.target.checked)}
+              />
+              Verified organizations only
+            </label>
+            <small id="txdir-verification-help">
+              Org-Verified means the organization has claimed its directory listing.
+            </small>
+          </div>
         </div>
       </div>
 
