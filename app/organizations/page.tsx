@@ -1717,6 +1717,14 @@ export default function DirectoryPage() {
             <div className="txdir-results-count" role="status" aria-atomic="true">
               {filtered.length} of {orgs.length} organizations
             </div>
+            {expanded.size > 1 && filtered.filter((organization) => expanded.has(organization.id)).length > 1 && (
+              <button type="button" className="txdir-search-action" onClick={() => {
+                setExpanded(new Set());
+                directorySearchRef.current?.focus();
+              }}>
+                Collapse all details
+              </button>
+            )}
             {hasDirectoryFilters ? (
               <>
                 <button type="button" className="txdir-search-action" onClick={clearDirectoryFilters}>

@@ -150,7 +150,9 @@ The directory details buttons are live through Cloudflare in GitHub commit `2401
 
 Directory card keyboard focus outlines are live through Cloudflare in GitHub commit `fde772e`. Keyboard tabbing on the live directory showed a solid 3px outline on Show details, Hide details, Claim it, and Copy organization link. No Neon migration was required.
 
-Escape closes the expanded directory card that contains keyboard focus and returns focus to its Show details button. Implemented locally. GitHub, deployment, and live verification are pending. No Neon migration is required.
+The directory card Escape shortcut is live through Cloudflare in GitHub commit `3f2f69c`. Pressing Escape from Copy organization link hid the expanded details and moved keyboard focus to Show details on the same card. No Neon migration was required.
+
+Collapse all details appears above the directory results when two or more visible cards are expanded. It closes the open cards, preserves the search and filters, and returns keyboard focus to search. Implemented locally. GitHub, deployment, and live verification are pending. No Neon migration is required.
 
 The public directory uses one organization catalog. Shelter Express stores its private partner reviews separately in the same database. The first directory integration is live: expanding a saved partner's public listing while signed in to the owning shelter displays its private status, notes, and review date. Editing remains in Rescue Partners. The private lookup is scoped to an active, authorized membership and the viewing shelter's own record. Synthetic database checks passed for two shelters, unauthorized staff, a rescue account, and signed-out access. No migration is required. GitHub commit `400dac9` passed the Cloudflare Pages deployment check on December 21, 2026. Test Shelter saw its existing private note on the expanded Test Page - Pack Of Five listing. The signed-in test rescue and a signed-out private browser could see the public listing and received no shelter note from the private endpoint. The saved note was unchanged.
 
