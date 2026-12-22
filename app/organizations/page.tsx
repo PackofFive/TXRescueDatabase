@@ -269,6 +269,21 @@ export default function DirectoryPage() {
   ].filter(({ label }) => Boolean(label));
   const [copyFeedback, setCopyFeedback] = useState("");
 
+  const [organizationLinkFeedback, setOrganizationLinkFeedback] = useState<{ id: string; message: string } | null>(null);
+
+  async function copyOrganizationLink(id: string) {
+    const url = new URL("/organizations", window.location.origin);
+    url.searchParams.set("open", id);
+    url.hash = `org-${id}`;
+
+    try {
+      await navigator.clipboard.writeText(url.toString());
+      setOrganizationLinkFeedback({ id, message: "Organization link copied." });
+    } catch {
+      setOrganizationLinkFeedback({ id, message: "Couldn’t copy the organization link. Try again." });
+    }
+  }
+
   async function copySearchLink() {
     const url = new URL("/organizations", window.location.origin);
     url.search = directoryFilterParams(query, regionFilter, speciesFilter, capabilityFilter, organizationTypeFilter, verifiedOnly).toString();
@@ -1981,6 +1996,19 @@ export default function DirectoryPage() {
                         role="region"
                         aria-label={`Details for ${o.name}`}
                       >
+                        <div className="txdir-results-toolbar">
+                          <button
+                            type="button"
+                            className="txdir-search-action"
+                            onClick={() => copyOrganizationLink(o.id)}
+                            onKeyDown={(event) => event.stopPropagation()}
+                          >
+                            Copy organization link
+                          </button>
+                          <span role="status">
+                            {organizationLinkFeedback?.id === o.id ? organizationLinkFeedback.message : ""}
+                          </span>
+                        </div>
                         <div className="txdir-detail-grid">
                           <div>
                             <div className="k">
