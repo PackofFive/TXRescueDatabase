@@ -203,7 +203,6 @@ function DirectoryLinkCopyFeedback({ feedback, label }: {
           value={feedback.fallbackUrl}
           readOnly
           onFocus={(event) => event.currentTarget.select()}
-          onKeyDown={(event) => event.stopPropagation()}
         />
       )}
     </>
@@ -1833,6 +1832,7 @@ export default function DirectoryPage() {
                       toggleExpanded(o.id);
                     }}
                     onKeyDown={(event) => {
+                      if (event.target !== event.currentTarget) return;
                       if (event.key === "Enter" || event.key === " ") {
                         event.preventDefault();
                         toggleExpanded(o.id);
@@ -2043,7 +2043,6 @@ export default function DirectoryPage() {
                             type="button"
                             className="txdir-search-action"
                             onClick={() => copyOrganizationLink(o.id)}
-                            onKeyDown={(event) => event.stopPropagation()}
                           >
                             Copy organization link
                           </button>
