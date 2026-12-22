@@ -213,6 +213,7 @@ export default function DirectoryPage() {
   const searchParams =
     useSearchParams();
   const directorySearchRef = useRef<HTMLInputElement>(null);
+  const directoryResultsRef = useRef<HTMLElement>(null);
 
   /*
     Initialize filter state from the URL.
@@ -903,6 +904,22 @@ export default function DirectoryPage() {
           padding: 24px 28px 50px;
         }
 
+        .txdir-skip-results:not(:focus) {
+          position: absolute;
+          clip-path: inset(50%);
+        }
+
+        .txdir-skip-results:focus {
+          display: inline-block;
+          margin-bottom: 12px;
+          outline: 3px solid #E85C56;
+          outline-offset: 2px;
+        }
+
+        #directory-results {
+          scroll-margin-top: 90px;
+        }
+
         .txdir-header {
           margin-bottom: 4px;
         }
@@ -1405,6 +1422,19 @@ export default function DirectoryPage() {
       `}</style>
 
       <div className="txdir-content">
+      <a
+        className="txdir-skip-results"
+        href="#directory-results"
+        onClick={(event) => {
+          const results = directoryResultsRef.current;
+          if (!results) return;
+          event.preventDefault();
+          results.focus({ preventScroll: true });
+          results.scrollIntoView({ block: "start" });
+        }}
+      >
+        Skip to directory results
+      </a>
 
       {/* ===============================================
           ALPHABET
@@ -1692,6 +1722,7 @@ export default function DirectoryPage() {
           ORGANIZATIONS
       ================================================ */}
 
+      <section id="directory-results" ref={directoryResultsRef} aria-label="Directory results" tabIndex={-1}>
       {loadFailed ? (
         <div className="txdir-empty">
           <p role="alert">The directory couldn’t load. Please try again.</p>
@@ -2414,6 +2445,7 @@ export default function DirectoryPage() {
           )}
         </>
       )}
+      </section>
       </div>
     </div>
   );
