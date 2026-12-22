@@ -185,10 +185,11 @@ function normalizeDirectorySearch(value: string) {
     .trim();
 }
 
-function directoryFilterParams(query: string, region: string, species: string, capability: string, organizationType: string, verifiedOnly: boolean) {
+function directoryFilterParams(query: string, region: string, county: string, species: string, capability: string, organizationType: string, verifiedOnly: boolean) {
   const params = new URLSearchParams();
   if (query.trim()) params.set("q", query.trim());
   if (region) params.set("region", region);
+  if (county) params.set("county", county);
   if (species) params.set("species", species);
   if (capability) params.set("capability", capability);
   if (organizationType) params.set("type", organizationType);
@@ -258,6 +259,8 @@ export default function DirectoryPage() {
         ) ?? ""
     );
 
+  const [countyFilter, setCountyFilter] = useState(() => searchParams.get("county")?.trim() ?? "");
+
   const [
     speciesFilter,
     setSpeciesFilter,
@@ -289,9 +292,10 @@ export default function DirectoryPage() {
       "open"
     );
 
-  const hasDirectoryFilters = Boolean(query.trim() || regionFilter || speciesFilter || capabilityFilter || organizationTypeFilter || verifiedOnly);
+  const hasDirectoryFilters = Boolean(query.trim() || regionFilter || countyFilter || speciesFilter || capabilityFilter || organizationTypeFilter || verifiedOnly);
   const activeFilters = [
     { name: "region", label: regionFilter, clear: () => setRegionFilter("") },
+    { name: "county", label: countyFilter, clear: () => setCountyFilter("") },
     { name: "species", label: speciesFilter, clear: () => setSpeciesFilter("") },
     { name: "organization type", label: organizationTypeFilter, clear: () => setOrganizationTypeFilter("") },
     {
@@ -320,7 +324,7 @@ export default function DirectoryPage() {
 
   async function copySearchLink() {
     const url = new URL("/organizations", window.location.origin);
-    url.search = directoryFilterParams(query, regionFilter, speciesFilter, capabilityFilter, organizationTypeFilter, verifiedOnly).toString();
+    url.search = directoryFilterParams(query, regionFilter, countyFilter, speciesFilter, capabilityFilter, organizationTypeFilter, verifiedOnly).toString();
 
     try {
       await navigator.clipboard.writeText(url.toString());
@@ -333,6 +337,7 @@ export default function DirectoryPage() {
   function clearDirectoryFilters() {
     setQuery("");
     setRegionFilter("");
+    setCountyFilter("");
     setSpeciesFilter("");
     setCapabilityFilter("");
     setOrganizationTypeFilter("");
@@ -440,7 +445,7 @@ export default function DirectoryPage() {
       return;
     }
 
-    const params = directoryFilterParams(query, regionFilter, speciesFilter, capabilityFilter, organizationTypeFilter, verifiedOnly);
+    const params = directoryFilterParams(query, regionFilter, countyFilter, speciesFilter, capabilityFilter, organizationTypeFilter, verifiedOnly);
     setCopyFeedback(null);
 
     /*
@@ -482,6 +487,7 @@ export default function DirectoryPage() {
   }, [
     query,
     regionFilter,
+    countyFilter,
     speciesFilter,
     capabilityFilter,
     organizationTypeFilter,
@@ -618,6 +624,11 @@ export default function DirectoryPage() {
       ).sort();
     }, [orgs]);
 
+  const counties = useMemo(() => {
+    const names = (orgs ?? []).map(({ county }) => county?.trim() ?? "").filter(Boolean);
+    return [...new Set(names)].sort((a, b) => a.localeCompare(b));
+  }, [orgs]);
+
   const organizationTypes = useMemo(() => {
     const types = (orgs ?? []).map(({ org_type }) => directoryOrganizationType(org_type)).filter(Boolean);
     return [...new Set(types)].sort((a, b) => a.localeCompare(b));
@@ -633,106 +644,102 @@ export default function DirectoryPage() {
      FILTERING
   ===================================================== */
 
-  const matchingOrganizations =
-    useMemo(() => {
-      if (!orgs) {
-        return [];
-      }
+  const filterMatches = useMemo(() => {
+    return (orgs ?? []).filter(
+      (o) => {
+        if (
+          regionFilter &&
+          o.region !==
+            regionFilter
+        ) {
+          return false;
+        }
 
-      const normalizedQuery = normalizeDirectorySearch(query);
-      const searchWords = normalizedQuery.split(" ").filter(Boolean);
+        if (countyFilter && o.county?.trim() !== countyFilter) {
+          return false;
+        }
 
-      const matches = orgs.filter(
-        (o) => {
-          if (searchWords.length > 0) {
-            const haystack = normalizeDirectorySearch(
-              [o.name, o.city, o.county, o.specialty, o.service_area].filter(Boolean).join(" ")
-            );
+        if (
+          speciesFilter &&
+          !(
+            o.species ??
+            []
+          ).includes(
+            speciesFilter
+          )
+        ) {
+          return false;
+        }
 
-            if (!searchWords.every((word) => haystack.includes(word))) return false;
-          }
+        if (organizationTypeFilter && directoryOrganizationType(o.org_type) !== organizationTypeFilter) {
+          return false;
+        }
+
+        if (
+          capabilityFilter
+        ) {
+          const v =
+            typeof o[
+              capabilityFilter
+            ] === "string"
+              ? (
+                  o[
+                    capabilityFilter
+                  ] as string
+                ).toLowerCase()
+              : "";
 
           if (
-            regionFilter &&
-            o.region !==
-              regionFilter
-          ) {
-            return false;
-          }
-
-          if (
-            speciesFilter &&
-            !(
-              o.species ??
-              []
-            ).includes(
-              speciesFilter
+            v !== "yes" &&
+            !v.includes(
+              "case"
+            ) &&
+            !v.includes(
+              "limit"
             )
           ) {
             return false;
           }
-
-          if (organizationTypeFilter && directoryOrganizationType(o.org_type) !== organizationTypeFilter) {
-            return false;
-          }
-
-          if (
-            capabilityFilter
-          ) {
-            const v =
-              typeof o[
-                capabilityFilter
-              ] === "string"
-                ? (
-                    o[
-                      capabilityFilter
-                    ] as string
-                  ).toLowerCase()
-                : "";
-
-            if (
-              v !== "yes" &&
-              !v.includes(
-                "case"
-              ) &&
-              !v.includes(
-                "limit"
-              )
-            ) {
-              return false;
-            }
-          }
-
-          return true;
         }
-      );
 
-      if (!normalizedQuery) return matches;
-
-      const exactMatches: Org[] = [];
-      const otherMatches: Org[] = [];
-      for (const organization of matches) {
-        const group = normalizeDirectorySearch(organization.name) === normalizedQuery
-          ? exactMatches
-          : otherMatches;
-        group.push(organization);
+        return true;
       }
+    );
+  }, [orgs, regionFilter, countyFilter, speciesFilter, capabilityFilter, organizationTypeFilter]);
 
-      return [...exactMatches, ...otherMatches];
-    }, [
-      orgs,
-      query,
-      regionFilter,
-      speciesFilter,
-      capabilityFilter,
-      organizationTypeFilter,
-    ]);
+  const matchingOrganizations = useMemo(() => {
+    const normalizedQuery = normalizeDirectorySearch(query);
+    if (!normalizedQuery) return filterMatches;
+
+    const searchWords = normalizedQuery.split(" ");
+    const matches = filterMatches.filter((organization) => {
+      const haystack = normalizeDirectorySearch(
+        [organization.name, organization.city, organization.county, organization.specialty, organization.service_area]
+          .filter(Boolean)
+          .join(" ")
+      );
+      return searchWords.every((word) => haystack.includes(word));
+    });
+
+    const exactMatches: Org[] = [];
+    const otherMatches: Org[] = [];
+    for (const organization of matches) {
+      const group = normalizeDirectorySearch(organization.name) === normalizedQuery
+        ? exactMatches
+        : otherMatches;
+      group.push(organization);
+    }
+
+    return [...exactMatches, ...otherMatches];
+  }, [filterMatches, query]);
 
   const filtered = verifiedOnly
     ? matchingOrganizations.filter((organization) => organization.is_claimed)
     : matchingOrganizations;
   const verificationHidesAllMatches =
     verifiedOnly && matchingOrganizations.length > 0 && filtered.length === 0;
+  const canClearSearchText = filtered.length === 0 && Boolean(query.trim()) &&
+    filterMatches.some((organization) => !verifiedOnly || organization.is_claimed);
 
   /* =====================================================
      ALPHABET
@@ -849,7 +856,7 @@ export default function DirectoryPage() {
   function adoptableHref(
     org: Org
   ) {
-    const params = directoryFilterParams(query, regionFilter, speciesFilter, capabilityFilter, organizationTypeFilter, verifiedOnly);
+    const params = directoryFilterParams(query, regionFilter, countyFilter, speciesFilter, capabilityFilter, organizationTypeFilter, verifiedOnly);
 
     if (
       expanded.has(
@@ -1635,6 +1642,19 @@ export default function DirectoryPage() {
 
         <select
           className="txdir-select"
+          aria-label="Filter by county"
+          value={countyFilter}
+          onChange={(event) => setCountyFilter(event.target.value)}
+        >
+          <option value="">All counties</option>
+          {countyFilter && !counties.includes(countyFilter) && (
+            <option value={countyFilter}>{countyFilter}</option>
+          )}
+          {counties.map((county) => <option key={county} value={county}>{county}</option>)}
+        </select>
+
+        <select
+          className="txdir-select"
           aria-label="Filter by species"
           value={
             speciesFilter
@@ -1806,6 +1826,12 @@ export default function DirectoryPage() {
                 <p>No organizations match your search or filters.</p>
               ) : (
                 <p>No organizations are available.</p>
+              )}
+              {canClearSearchText && (
+                <button type="button" onClick={() => {
+                  setQuery("");
+                  directorySearchRef.current?.focus();
+                }}>Clear search text</button>
               )}
             </div>
           ) : (
