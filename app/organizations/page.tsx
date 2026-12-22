@@ -1833,6 +1833,13 @@ export default function DirectoryPage() {
                       toggleExpanded(o.id);
                     }}
                     onKeyDown={(event) => {
+                      if (event.key === "Escape" && isOpen && !event.defaultPrevented) {
+                        event.preventDefault();
+                        toggleExpanded(o.id);
+                        event.currentTarget.querySelector<HTMLButtonElement>("[data-directory-details-toggle]")?.focus();
+                        return;
+                      }
+
                       if (event.target !== event.currentTarget) return;
                       if (event.key === "Enter" || event.key === " ") {
                         event.preventDefault();
@@ -1975,6 +1982,7 @@ export default function DirectoryPage() {
                       <button
                         type="button"
                         className="txdir-search-action"
+                        data-directory-details-toggle
                         aria-label={`${isOpen ? "Hide details" : "Show details"} for ${o.name}`}
                         aria-expanded={isOpen}
                         aria-controls={isOpen ? `org-detail-${o.id}` : undefined}
