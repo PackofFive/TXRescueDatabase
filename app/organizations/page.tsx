@@ -178,6 +178,8 @@ function directoryOrganizationType(value: string | null) {
 function normalizeDirectorySearch(value: string) {
   return value
     .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
     .replace(/['’]/g, "")
     .replace(/[\p{P}\s]+/gu, " ")
     .trim();
