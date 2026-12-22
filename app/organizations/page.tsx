@@ -1971,6 +1971,16 @@ export default function DirectoryPage() {
                     {/* PUBLIC ACTIONS */}
 
                     <div className="txdir-actions">
+                      <button
+                        type="button"
+                        className="txdir-search-action"
+                        aria-label={`${isOpen ? "Hide details" : "Show details"} for ${o.name}`}
+                        aria-expanded={isOpen}
+                        aria-controls={isOpen ? `org-detail-${o.id}` : undefined}
+                        onClick={() => toggleExpanded(o.id)}
+                      >
+                        {isOpen ? "Hide details" : "Show details"}
+                      </button>
                       {isShelter && publicUrgentAnimalCount > 0 && (
                         <a
                           href={urgentAnimalsHref(o)}

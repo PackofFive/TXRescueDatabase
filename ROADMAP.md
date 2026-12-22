@@ -144,7 +144,9 @@ The missing listing fallback is live through Cloudflare in GitHub commit `d52ce0
 
 Manual fallback for both copy buttons is live through Cloudflare in GitHub commit `e551a93`. With clipboard writes blocked, both buttons showed their exact URLs in read-only fields and selected the full URL on focus. No Neon migration was required.
 
-Organization cards now handle Enter and Space only when the card itself has focus. Links, buttons, and fields inside retain their native keyboard behavior. Implemented locally. GitHub, deployment, and live verification are pending. No Neon migration is required.
+The directory card keyboard fix is live through Cloudflare in GitHub commit `429288a`. Enter and Space toggled the focused test card. Space on Claim it left it expanded and Enter followed the link. Enter and Space on Copy organization link left the card expanded while the button handled the keypress. No Neon migration was required.
+
+Every directory card now has a visible Show details button that becomes Hide details when the card is expanded. Implemented locally. GitHub, deployment, and live verification are pending. No Neon migration is required.
 
 The public directory uses one organization catalog. Shelter Express stores its private partner reviews separately in the same database. The first directory integration is live: expanding a saved partner's public listing while signed in to the owning shelter displays its private status, notes, and review date. Editing remains in Rescue Partners. The private lookup is scoped to an active, authorized membership and the viewing shelter's own record. Synthetic database checks passed for two shelters, unauthorized staff, a rescue account, and signed-out access. No migration is required. GitHub commit `400dac9` passed the Cloudflare Pages deployment check on December 21, 2026. Test Shelter saw its existing private note on the expanded Test Page - Pack Of Five listing. The signed-in test rescue and a signed-out private browser could see the public listing and received no shelter note from the private endpoint. The saved note was unchanged.
 
