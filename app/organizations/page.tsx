@@ -580,7 +580,7 @@ export default function DirectoryPage() {
      FILTERING
   ===================================================== */
 
-  const filtered =
+  const matchingOrganizations =
     useMemo(() => {
       if (!orgs) {
         return [];
@@ -637,10 +637,6 @@ export default function DirectoryPage() {
             return false;
           }
 
-          if (verifiedOnly && !o.is_claimed) {
-            return false;
-          }
-
           if (organizationTypeFilter && directoryOrganizationType(o.org_type) !== organizationTypeFilter) {
             return false;
           }
@@ -682,8 +678,13 @@ export default function DirectoryPage() {
       speciesFilter,
       capabilityFilter,
       organizationTypeFilter,
-      verifiedOnly,
     ]);
+
+  const filtered = verifiedOnly
+    ? matchingOrganizations.filter((organization) => organization.is_claimed)
+    : matchingOrganizations;
+  const verificationHidesAllMatches =
+    verifiedOnly && matchingOrganizations.length > 0 && filtered.length === 0;
 
   /* =====================================================
      ALPHABET
@@ -1681,7 +1682,15 @@ export default function DirectoryPage() {
           {filtered.length ===
           0 ? (
             <div className="txdir-empty">
-              {hasDirectoryFilters ? (
+              {verificationHidesAllMatches ? (
+                <>
+                  <p>No verified organizations match these filters.</p>
+                  <button type="button" onClick={() => {
+                    setVerifiedOnly(false);
+                    directorySearchRef.current?.focus();
+                  }}>Show all matching organizations</button>
+                </>
+              ) : hasDirectoryFilters ? (
                 <p>No organizations match your search or filters.</p>
               ) : (
                 <p>No organizations are available.</p>
