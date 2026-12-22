@@ -639,9 +639,10 @@ export default function DirectoryPage() {
         return [];
       }
 
-      const searchWords = normalizeDirectorySearch(query).split(" ").filter(Boolean);
+      const normalizedQuery = normalizeDirectorySearch(query);
+      const searchWords = normalizedQuery.split(" ").filter(Boolean);
 
-      return orgs.filter(
+      const matches = orgs.filter(
         (o) => {
           if (searchWords.length > 0) {
             const haystack = normalizeDirectorySearch(
@@ -705,6 +706,19 @@ export default function DirectoryPage() {
           return true;
         }
       );
+
+      if (!normalizedQuery) return matches;
+
+      const exactMatches: Org[] = [];
+      const otherMatches: Org[] = [];
+      for (const organization of matches) {
+        const group = normalizeDirectorySearch(organization.name) === normalizedQuery
+          ? exactMatches
+          : otherMatches;
+        group.push(organization);
+      }
+
+      return [...exactMatches, ...otherMatches];
     }, [
       orgs,
       query,
@@ -741,10 +755,7 @@ export default function DirectoryPage() {
         const o of filtered
       ) {
         const first =
-          o.name
-            .trim()
-            .charAt(0)
-            .toUpperCase();
+          normalizeDirectorySearch(o.name).charAt(0).toUpperCase();
 
         if (
           /[A-Z]/.test(

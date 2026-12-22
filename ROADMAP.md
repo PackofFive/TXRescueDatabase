@@ -160,7 +160,9 @@ Directory search normalization is live through Cloudflare in GitHub commit `d6fd
 
 Accent-insensitive directory search is live through Cloudflare in GitHub commit `b9bd4f9`. Austin and Áustin returned the same ten live listings with their original names. The public catalog had no Peña listing, so both requested spellings returned zero in production and matched the same synthetic Peña listing locally. No Neon migration was required.
 
-Directory search now matches all entered words in any order. Implemented locally. GitHub, deployment, and live verification are pending. No Neon migration is required.
+Any-order directory search is live through Cloudflare in GitHub commit `6b0b5ba`. Boxer Austin and Austin Boxer both found Austin Boxer Rescue in the live directory. No Neon migration was required.
+
+Exact organization-name matches now appear first while remaining matches keep the directory’s alphabetical order. A–Z shortcuts use the same accent normalization as search. Implemented locally. GitHub, deployment, and live verification are pending. No Neon migration is required.
 
 The public directory uses one organization catalog. Shelter Express stores its private partner reviews separately in the same database. The first directory integration is live: expanding a saved partner's public listing while signed in to the owning shelter displays its private status, notes, and review date. Editing remains in Rescue Partners. The private lookup is scoped to an active, authorized membership and the viewing shelter's own record. Synthetic database checks passed for two shelters, unauthorized staff, a rescue account, and signed-out access. No migration is required. GitHub commit `400dac9` passed the Cloudflare Pages deployment check on December 21, 2026. Test Shelter saw its existing private note on the expanded Test Page - Pack Of Five listing. The signed-in test rescue and a signed-out private browser could see the public listing and received no shelter note from the private endpoint. The saved note was unchanged.
 
