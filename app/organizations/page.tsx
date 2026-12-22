@@ -175,13 +175,14 @@ function directoryOrganizationType(value: string | null) {
   return type === "Rescue" ? "Animal Rescue" : type;
 }
 
-function directoryFilterParams(query: string, region: string, species: string, capability: string, organizationType: string) {
+function directoryFilterParams(query: string, region: string, species: string, capability: string, organizationType: string, verifiedOnly: boolean) {
   const params = new URLSearchParams();
   if (query.trim()) params.set("q", query.trim());
   if (region) params.set("region", region);
   if (species) params.set("species", species);
   if (capability) params.set("capability", capability);
   if (organizationType) params.set("type", organizationType);
+  if (verifiedOnly) params.set("verified", "1");
   return params;
 }
 
@@ -247,27 +248,30 @@ export default function DirectoryPage() {
 
   const [organizationTypeFilter, setOrganizationTypeFilter] = useState(() => directoryOrganizationType(searchParams.get("type")));
 
+  const [verifiedOnly, setVerifiedOnly] = useState(() => searchParams.get("verified") === "1");
+
   const initialOpen =
     searchParams.get(
       "open"
     );
 
-  const hasDirectoryFilters = Boolean(query.trim() || regionFilter || speciesFilter || capabilityFilter || organizationTypeFilter);
+  const hasDirectoryFilters = Boolean(query.trim() || regionFilter || speciesFilter || capabilityFilter || organizationTypeFilter || verifiedOnly);
   const activeFilters = [
-    { name: "region", label: regionFilter, clear: setRegionFilter },
-    { name: "species", label: speciesFilter, clear: setSpeciesFilter },
-    { name: "organization type", label: organizationTypeFilter, clear: setOrganizationTypeFilter },
+    { name: "region", label: regionFilter, clear: () => setRegionFilter("") },
+    { name: "species", label: speciesFilter, clear: () => setSpeciesFilter("") },
+    { name: "organization type", label: organizationTypeFilter, clear: () => setOrganizationTypeFilter("") },
     {
       name: "capability",
       label: CAPABILITY_FIELDS.find(({ key }) => key === capabilityFilter)?.label ?? capabilityFilter,
-      clear: setCapabilityFilter,
+      clear: () => setCapabilityFilter(""),
     },
+    { name: "verification", label: verifiedOnly ? "Verified organizations only" : "", clear: () => setVerifiedOnly(false) },
   ].filter(({ label }) => Boolean(label));
   const [copyFeedback, setCopyFeedback] = useState("");
 
   async function copySearchLink() {
     const url = new URL("/organizations", window.location.origin);
-    url.search = directoryFilterParams(query, regionFilter, speciesFilter, capabilityFilter, organizationTypeFilter).toString();
+    url.search = directoryFilterParams(query, regionFilter, speciesFilter, capabilityFilter, organizationTypeFilter, verifiedOnly).toString();
 
     try {
       await navigator.clipboard.writeText(url.toString());
@@ -283,6 +287,7 @@ export default function DirectoryPage() {
     setSpeciesFilter("");
     setCapabilityFilter("");
     setOrganizationTypeFilter("");
+    setVerifiedOnly(false);
     directorySearchRef.current?.focus();
   }
 
@@ -382,7 +387,7 @@ export default function DirectoryPage() {
       return;
     }
 
-    const params = directoryFilterParams(query, regionFilter, speciesFilter, capabilityFilter, organizationTypeFilter);
+    const params = directoryFilterParams(query, regionFilter, speciesFilter, capabilityFilter, organizationTypeFilter, verifiedOnly);
     setCopyFeedback("");
 
     /*
@@ -427,6 +432,7 @@ export default function DirectoryPage() {
     speciesFilter,
     capabilityFilter,
     organizationTypeFilter,
+    verifiedOnly,
     expanded,
   ]);
 
@@ -631,6 +637,10 @@ export default function DirectoryPage() {
             return false;
           }
 
+          if (verifiedOnly && !o.is_claimed) {
+            return false;
+          }
+
           if (organizationTypeFilter && directoryOrganizationType(o.org_type) !== organizationTypeFilter) {
             return false;
           }
@@ -672,6 +682,7 @@ export default function DirectoryPage() {
       speciesFilter,
       capabilityFilter,
       organizationTypeFilter,
+      verifiedOnly,
     ]);
 
   /* =====================================================
@@ -792,7 +803,7 @@ export default function DirectoryPage() {
   function adoptableHref(
     org: Org
   ) {
-    const params = directoryFilterParams(query, regionFilter, speciesFilter, capabilityFilter, organizationTypeFilter);
+    const params = directoryFilterParams(query, regionFilter, speciesFilter, capabilityFilter, organizationTypeFilter, verifiedOnly);
 
     if (
       expanded.has(
@@ -931,6 +942,12 @@ export default function DirectoryPage() {
           font-size: 13.5px;
           font-family: inherit;
           color: #1E3A5F;
+        }
+
+        .txdir-verification-filter {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
         }
 
         .txdir-input {
@@ -1597,6 +1614,14 @@ export default function DirectoryPage() {
           ) : null}
           {organizationTypes.map((type) => <option key={type} value={type}>{type}</option>)}
         </select>
+        <label className="txdir-select txdir-verification-filter">
+          <input
+            type="checkbox"
+            checked={verifiedOnly}
+            onChange={(event) => setVerifiedOnly(event.target.checked)}
+          />
+          Verified organizations only
+        </label>
       </div>
 
       {/* ===============================================
@@ -1642,7 +1667,7 @@ export default function DirectoryPage() {
                     className="txdir-filter-chip"
                     aria-label={`Remove ${label} ${name} filter`}
                     onClick={() => {
-                      clear("");
+                      clear();
                       directorySearchRef.current?.focus();
                     }}
                   >
