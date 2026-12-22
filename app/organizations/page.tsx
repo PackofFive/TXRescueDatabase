@@ -945,6 +945,14 @@ export default function DirectoryPage() {
           color: #1E3A5F;
         }
 
+        .txdir-verification-option {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 6px 10px;
+          color: #4A5D75;
+        }
+
         .txdir-verification-filter {
           display: inline-flex;
           align-items: center;
@@ -1615,14 +1623,20 @@ export default function DirectoryPage() {
           ) : null}
           {organizationTypes.map((type) => <option key={type} value={type}>{type}</option>)}
         </select>
-        <label className="txdir-select txdir-verification-filter">
-          <input
-            type="checkbox"
-            checked={verifiedOnly}
-            onChange={(event) => setVerifiedOnly(event.target.checked)}
-          />
-          Verified organizations only
-        </label>
+        <div className="txdir-verification-option">
+          <label className="txdir-select txdir-verification-filter">
+            <input
+              type="checkbox"
+              checked={verifiedOnly}
+              aria-describedby="txdir-verification-help"
+              onChange={(event) => setVerifiedOnly(event.target.checked)}
+            />
+            Verified organizations only
+          </label>
+          <small id="txdir-verification-help">
+            Org-Verified means the organization has claimed its directory listing.
+          </small>
+        </div>
       </div>
 
       {/* ===============================================
