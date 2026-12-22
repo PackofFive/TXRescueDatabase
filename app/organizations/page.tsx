@@ -186,6 +186,30 @@ function directoryFilterParams(query: string, region: string, species: string, c
   return params;
 }
 
+type LinkCopyFeedback = { message: string; fallbackUrl?: string };
+
+function DirectoryLinkCopyFeedback({ feedback, label }: {
+  feedback: LinkCopyFeedback | null;
+  label: string;
+}) {
+  return (
+    <>
+      <span role="status">{feedback?.message}</span>
+      {feedback?.fallbackUrl && (
+        <input
+          type="text"
+          className="txdir-input"
+          aria-label={label}
+          value={feedback.fallbackUrl}
+          readOnly
+          onFocus={(event) => event.currentTarget.select()}
+          onKeyDown={(event) => event.stopPropagation()}
+        />
+      )}
+    </>
+  );
+}
+
 export default function DirectoryPage() {
   const searchParams =
     useSearchParams();
@@ -267,9 +291,9 @@ export default function DirectoryPage() {
     },
     { name: "verification", label: verifiedOnly ? "Verified organizations only" : "", clear: () => setVerifiedOnly(false) },
   ].filter(({ label }) => Boolean(label));
-  const [copyFeedback, setCopyFeedback] = useState("");
+  const [copyFeedback, setCopyFeedback] = useState<LinkCopyFeedback | null>(null);
 
-  const [organizationLinkFeedback, setOrganizationLinkFeedback] = useState<{ id: string; message: string } | null>(null);
+  const [organizationLinkFeedback, setOrganizationLinkFeedback] = useState<(LinkCopyFeedback & { id: string }) | null>(null);
 
   async function copyOrganizationLink(id: string) {
     const url = new URL("/organizations", window.location.origin);
@@ -280,7 +304,7 @@ export default function DirectoryPage() {
       await navigator.clipboard.writeText(url.toString());
       setOrganizationLinkFeedback({ id, message: "Organization link copied." });
     } catch {
-      setOrganizationLinkFeedback({ id, message: "Couldn’t copy the organization link. Try again." });
+      setOrganizationLinkFeedback({ id, message: "Copy the organization link manually.", fallbackUrl: url.toString() });
     }
   }
 
@@ -290,9 +314,9 @@ export default function DirectoryPage() {
 
     try {
       await navigator.clipboard.writeText(url.toString());
-      setCopyFeedback("Search link copied.");
+      setCopyFeedback({ message: "Search link copied." });
     } catch {
-      setCopyFeedback("Couldn’t copy the search link. Try again or copy the address from your browser.");
+      setCopyFeedback({ message: "Copy the search link manually.", fallbackUrl: url.toString() });
     }
   }
 
@@ -407,7 +431,7 @@ export default function DirectoryPage() {
     }
 
     const params = directoryFilterParams(query, regionFilter, speciesFilter, capabilityFilter, organizationTypeFilter, verifiedOnly);
-    setCopyFeedback("");
+    setCopyFeedback(null);
 
     /*
       Preserve one expanded
@@ -1701,7 +1725,7 @@ export default function DirectoryPage() {
                 <button type="button" className="txdir-search-action" onClick={copySearchLink}>
                   Copy search link
                 </button>
-                <span role="status">{copyFeedback}</span>
+                <DirectoryLinkCopyFeedback feedback={copyFeedback} label="Search link URL" />
               </>
             ) : null}
           </div>
@@ -2023,9 +2047,10 @@ export default function DirectoryPage() {
                           >
                             Copy organization link
                           </button>
-                          <span role="status">
-                            {organizationLinkFeedback?.id === o.id ? organizationLinkFeedback.message : ""}
-                          </span>
+                          <DirectoryLinkCopyFeedback
+                            feedback={organizationLinkFeedback?.id === o.id ? organizationLinkFeedback : null}
+                            label="Organization link URL"
+                          />
                         </div>
                         <div className="txdir-detail-grid">
                           <div>
