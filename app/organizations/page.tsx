@@ -170,12 +170,13 @@ function resourceStatusClass(
    DIRECTORY
 ========================================================= */
 
-function directoryFilterParams(query: string, region: string, species: string, capability: string) {
+function directoryFilterParams(query: string, region: string, species: string, capability: string, organizationType: string) {
   const params = new URLSearchParams();
   if (query.trim()) params.set("q", query.trim());
   if (region) params.set("region", region);
   if (species) params.set("species", species);
   if (capability) params.set("capability", capability);
+  if (organizationType) params.set("type", organizationType);
   return params;
 }
 
@@ -239,15 +240,18 @@ export default function DirectoryPage() {
         ) ?? ""
     );
 
+  const [organizationTypeFilter, setOrganizationTypeFilter] = useState(() => searchParams.get("type") ?? "");
+
   const initialOpen =
     searchParams.get(
       "open"
     );
 
-  const hasDirectoryFilters = Boolean(query.trim() || regionFilter || speciesFilter || capabilityFilter);
+  const hasDirectoryFilters = Boolean(query.trim() || regionFilter || speciesFilter || capabilityFilter || organizationTypeFilter);
   const activeFilters = [
     { name: "region", label: regionFilter, clear: setRegionFilter },
     { name: "species", label: speciesFilter, clear: setSpeciesFilter },
+    { name: "organization type", label: organizationTypeFilter, clear: setOrganizationTypeFilter },
     {
       name: "capability",
       label: CAPABILITY_FIELDS.find(({ key }) => key === capabilityFilter)?.label ?? capabilityFilter,
@@ -258,7 +262,7 @@ export default function DirectoryPage() {
 
   async function copySearchLink() {
     const url = new URL("/organizations", window.location.origin);
-    url.search = directoryFilterParams(query, regionFilter, speciesFilter, capabilityFilter).toString();
+    url.search = directoryFilterParams(query, regionFilter, speciesFilter, capabilityFilter, organizationTypeFilter).toString();
 
     try {
       await navigator.clipboard.writeText(url.toString());
@@ -273,6 +277,7 @@ export default function DirectoryPage() {
     setRegionFilter("");
     setSpeciesFilter("");
     setCapabilityFilter("");
+    setOrganizationTypeFilter("");
     directorySearchRef.current?.focus();
   }
 
@@ -372,7 +377,7 @@ export default function DirectoryPage() {
       return;
     }
 
-    const params = directoryFilterParams(query, regionFilter, speciesFilter, capabilityFilter);
+    const params = directoryFilterParams(query, regionFilter, speciesFilter, capabilityFilter, organizationTypeFilter);
     setCopyFeedback("");
 
     /*
@@ -416,6 +421,7 @@ export default function DirectoryPage() {
     regionFilter,
     speciesFilter,
     capabilityFilter,
+    organizationTypeFilter,
     expanded,
   ]);
 
@@ -548,6 +554,11 @@ export default function DirectoryPage() {
       ).sort();
     }, [orgs]);
 
+  const organizationTypes = useMemo(() => {
+    const types = (orgs ?? []).map(({ org_type }) => org_type?.trim()).filter((type): type is string => Boolean(type));
+    return [...new Set(types)].sort((a, b) => a.localeCompare(b));
+  }, [orgs]);
+
   const speciesOptions = [
     "Cat",
     "Dog",
@@ -615,6 +626,10 @@ export default function DirectoryPage() {
             return false;
           }
 
+          if (organizationTypeFilter && o.org_type?.trim() !== organizationTypeFilter) {
+            return false;
+          }
+
           if (
             capabilityFilter
           ) {
@@ -651,6 +666,7 @@ export default function DirectoryPage() {
       regionFilter,
       speciesFilter,
       capabilityFilter,
+      organizationTypeFilter,
     ]);
 
   /* =====================================================
@@ -771,44 +787,7 @@ export default function DirectoryPage() {
   function adoptableHref(
     org: Org
   ) {
-    const params =
-      new URLSearchParams();
-
-    if (
-      query.trim()
-    ) {
-      params.set(
-        "q",
-        query.trim()
-      );
-    }
-
-    if (
-      regionFilter
-    ) {
-      params.set(
-        "region",
-        regionFilter
-      );
-    }
-
-    if (
-      speciesFilter
-    ) {
-      params.set(
-        "species",
-        speciesFilter
-      );
-    }
-
-    if (
-      capabilityFilter
-    ) {
-      params.set(
-        "capability",
-        capabilityFilter
-      );
-    }
+    const params = directoryFilterParams(query, regionFilter, speciesFilter, capabilityFilter, organizationTypeFilter);
 
     if (
       expanded.has(
@@ -1600,6 +1579,18 @@ export default function DirectoryPage() {
               </option>
             )
           )}
+        </select>
+        <select
+          className="txdir-select"
+          aria-label="Filter by organization type"
+          value={organizationTypeFilter}
+          onChange={(event) => setOrganizationTypeFilter(event.target.value)}
+        >
+          <option value="">All organization types</option>
+          {organizationTypeFilter && !organizationTypes.includes(organizationTypeFilter) ? (
+            <option value={organizationTypeFilter}>{organizationTypeFilter}</option>
+          ) : null}
+          {organizationTypes.map((type) => <option key={type} value={type}>{type}</option>)}
         </select>
       </div>
 
