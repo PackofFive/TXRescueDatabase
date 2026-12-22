@@ -245,6 +245,15 @@ export default function DirectoryPage() {
     );
 
   const hasDirectoryFilters = Boolean(query.trim() || regionFilter || speciesFilter || capabilityFilter);
+  const activeFilters = [
+    { name: "region", label: regionFilter, clear: setRegionFilter },
+    { name: "species", label: speciesFilter, clear: setSpeciesFilter },
+    {
+      name: "capability",
+      label: CAPABILITY_FIELDS.find(({ key }) => key === capabilityFilter)?.label ?? capabilityFilter,
+      clear: setCapabilityFilter,
+    },
+  ].filter(({ label }) => Boolean(label));
   const [copyFeedback, setCopyFeedback] = useState("");
 
   async function copySearchLink() {
@@ -965,6 +974,35 @@ export default function DirectoryPage() {
           font-family: monospace;
         }
 
+        .txdir-filter-chips {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px;
+          list-style: none;
+          margin: 0 0 12px;
+          padding: 0;
+        }
+
+        .txdir-filter-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          min-height: 44px;
+          padding: 6px 12px;
+          border: 1px solid #DCE4EC;
+          border-radius: 999px;
+          background: #E8EEF4;
+          color: #1E3A5F;
+          font: inherit;
+          font-size: 13px;
+          cursor: pointer;
+        }
+
+        .txdir-filter-chip:focus-visible {
+          outline: 2px solid #1E3A5F;
+          outline-offset: 2px;
+        }
+
         .txdir-card {
           background: #fff;
           border: 1px solid #DCE4EC;
@@ -1598,6 +1636,26 @@ export default function DirectoryPage() {
               </>
             ) : null}
           </div>
+
+          {activeFilters.length > 0 ? (
+            <ul className="txdir-filter-chips" aria-label="Active directory filters">
+              {activeFilters.map(({ name, label, clear }) => (
+                <li key={name}>
+                  <button
+                    type="button"
+                    className="txdir-filter-chip"
+                    aria-label={`Remove ${label} ${name} filter`}
+                    onClick={() => {
+                      clear("");
+                      directorySearchRef.current?.focus();
+                    }}
+                  >
+                    {label} <span aria-hidden="true">×</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
 
           {filtered.length ===
           0 ? (
