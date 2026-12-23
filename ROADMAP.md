@@ -152,6 +152,8 @@ The Shelter Express dashboard opens the rescue-tag-only Awaiting transfer queue.
 
 Shelter Express links each completed transfer on the dashboard and in the Transferred offers queue to its private, printable custody record. View all retained records still opens the archive. Cloudflare deployed commit `838485e`. A live check reused Juniper’s completed synthetic transfer. Both links opened the same custody record and showed Juniper, Test Page - Pack Of Five as the receiving rescue, the transfer time, and who confirmed receipt. No Neon migration is required.
 
+When a rescue confirms receipt, Shelter Express emails one eligible owner or administrator at the original shelter. The email opens the exact private custody record through Shelter Express sign-in. The transfer commits before delivery is attempted; a delivery failure appears in private offer activity. A local PostgreSQL test confirmed that concurrent and repeated confirmations send one receipt, and a simulated delivery failure leaves custody transferred and records a private failure note. No Neon migration is required.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.

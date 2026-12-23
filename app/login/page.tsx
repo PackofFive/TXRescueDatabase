@@ -112,19 +112,20 @@ const PORTALS:
 export default function LoginPage() {
   const searchParams =
     useSearchParams();
-  const nextPath = searchParams.get("next") ?? "";
-  const returnPath = nextPath === "/pledges" || /^\/pet\/[0-9a-f-]{36}\/pledge$/i.test(nextPath)
-    || /^\/portal\/shelter-tags\?request=[0-9a-f-]{36}$/i.test(nextPath)
-    || /^\/shelter-express\/offers\?offerId=[0-9a-f-]{36}$/i.test(nextPath)
-    ? nextPath
-    : null;
-
   const requestedPortal =
     useMemo(
       () =>
         parseSignInPortal(searchParams.get("portal")) ?? "organization",
       [searchParams]
     );
+
+  const nextPath = searchParams.get("next") ?? "";
+  const returnPath = nextPath === "/pledges" || /^\/pet\/[0-9a-f-]{36}\/pledge$/i.test(nextPath)
+    || /^\/portal\/shelter-tags\?request=[0-9a-f-]{36}$/i.test(nextPath)
+    || /^\/shelter-express\/offers\?offerId=[0-9a-f-]{36}$/i.test(nextPath)
+    || (requestedPortal === "shelter" && /^\/shelter-express\/transfers\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(nextPath))
+    ? nextPath
+    : null;
 
   const portal =
     PORTALS[

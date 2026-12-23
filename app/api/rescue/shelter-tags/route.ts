@@ -3,6 +3,7 @@ import { AuthError, requireEffectiveOrg } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { notifyClosedOffers, type ClosedOffer } from "@/lib/offer-closure-email";
 import { isShelterExpressOrganization } from "@/lib/organization-types";
+import { notifyShelterOfTransferReceipt } from "@/lib/shelter-offer-email";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
@@ -112,6 +113,7 @@ export async function POST(request: NextRequest) {
       )
     `;
     // The transfer function succeeds only once. Its closure audit rows share the event timestamp.
+    await notifyShelterOfTransferReceipt(offerId, orgId, request.nextUrl.origin);
     try {
       const notices = await sql`
         select offer.id, offer.contact_email, offer.offer_type, transfer.from_org_id,
