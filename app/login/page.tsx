@@ -115,6 +115,7 @@ export default function LoginPage() {
   const nextPath = searchParams.get("next") ?? "";
   const returnPath = nextPath === "/pledges" || /^\/pet\/[0-9a-f-]{36}\/pledge$/i.test(nextPath)
     || /^\/portal\/shelter-tags\?request=[0-9a-f-]{36}$/i.test(nextPath)
+    || /^\/shelter-express\/offers\?offerId=[0-9a-f-]{36}$/i.test(nextPath)
     ? nextPath
     : null;
 

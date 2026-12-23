@@ -28,6 +28,7 @@ export default function ShelterOffersPage() {
   const [offers, setOffers] = useState<Offer[]>([]);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [linkedOfferId, setLinkedOfferId] = useState("");
   const [animalId, setAnimalId] = useState("");
   const [helpType, setHelpType] = useState<UrgentHelpType | "">("");
   const [kind, setKind] = useState<OfferKind>("all");
@@ -41,6 +42,7 @@ export default function ShelterOffersPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const requestedView = params.get("view");
+    const requestedOffer = params.get("offerId");
     setAnimalId(params.get("animalId") ?? "");
     const requestedHelp = params.get("help");
     if (isUrgentHelpType(requestedHelp)) {
@@ -52,9 +54,27 @@ export default function ShelterOffersPage() {
     }
     fetch("/api/shelter-express/offers", { cache: "no-store" })
       .then(async (response) => {
+        if (response.status === 401 && requestedOffer && /^[0-9a-f-]{36}$/i.test(requestedOffer)) {
+          const next = `/shelter-express/offers?offerId=${requestedOffer}`;
+          window.location.replace(`/login?portal=shelter&next=${encodeURIComponent(next)}`);
+          return;
+        }
         const data = await response.json();
         if (!response.ok) throw new Error(data.error ?? "Offers could not be loaded.");
-        setOffers(data.offers ?? []);
+        const records: Offer[] = data.offers ?? [];
+        setOffers(records);
+        if (requestedOffer) {
+          setLinkedOfferId(requestedOffer);
+          const linked = records.find((offer) => offer.id === requestedOffer);
+          if (linked) {
+            setKind("all");
+            setHelpType("");
+            setAnimalId("");
+            setFilter(linked.transfer_completed_at ? "transferred"
+              : closedStatuses.has(linked.status) ? "closed"
+                : linked.status === "accepted" ? "accepted" : "needs_action");
+          }
+        }
         setActivities(data.activities ?? []);
         setNotes(Object.fromEntries((data.offers ?? []).map((offer: Offer) => [offer.id, offer.internal_notes ?? ""])));
       })
@@ -64,12 +84,13 @@ export default function ShelterOffersPage() {
 
   const selectedAnimalName = animalId ? offers.find((offer) => offer.animal_id === animalId)?.animal_name : null;
   const matchingOffers = useMemo(() => offers.filter((offer) =>
-    (!animalId || offer.animal_id === animalId)
+    (!linkedOfferId || offer.id === linkedOfferId)
+    && (!animalId || offer.animal_id === animalId)
     && (!helpType || offer.offer_type === helpType)
     && (kind === "all" || (kind === "tag_request") === (offer.offer_type === "tag_request"))
-  ), [animalId, helpType, kind, offers]);
+  ), [linkedOfferId, animalId, helpType, kind, offers]);
 
-  function updateFilterUrl(key: "animalId" | "help" | "view", value: string) {
+  function updateFilterUrl(key: "animalId" | "help" | "view" | "offerId", value: string) {
     const url = new URL(window.location.href);
     if (value) url.searchParams.set(key, value);
     else url.searchParams.delete(key);
@@ -160,6 +181,12 @@ export default function ShelterOffersPage() {
     </section>
 
     <section aria-label="Animal and help filters" style={filterPanel}>
+      {linkedOfferId ? <button type="button" style={filterButton} onClick={() => {
+        setLinkedOfferId("");
+        updateFilterUrl("offerId", "");
+      }}>Show all offers</button> : null}
+      {!loading && linkedOfferId && !offers.some((offer) => offer.id === linkedOfferId)
+        ? <p role="status">This offer is unavailable for the signed-in shelter.</p> : null}
       {animalId ? <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <span><strong>Animal</strong> {selectedAnimalName || "Selected animal"}</span>
         <button type="button" style={filterButton} onClick={() => {
