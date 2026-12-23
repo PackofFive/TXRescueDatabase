@@ -150,7 +150,7 @@ Shelter staff can open Review help needed from a help offer, clear a confirmed n
 
 The Shelter Express dashboard opens the rescue-tag-only Awaiting transfer queue. On a listing with an approved tag, View approved tag opens the exact request with its rescue contact and proposed pickup timing. The receiving rescue confirms physical receipt to complete the custody transfer. Cloudflare deployed commit `ea95a66`. One live synthetic Maple tag verified the dashboard opened Rescue tags in Awaiting transfer and View approved tag opened only Maple’s request with its rescue contact and pickup timing. Test Shelter withdrew approval and unpublished Maple. No custody transfer occurred. No Neon migration is required.
 
-Shelter Express links each completed transfer on the dashboard and in the Transferred offers queue to its private, printable custody record. View all retained records still opens the archive. No Neon migration is required.
+Shelter Express links each completed transfer on the dashboard and in the Transferred offers queue to its private, printable custody record. View all retained records still opens the archive. Cloudflare deployed commit `838485e`. A live check reused Juniper’s completed synthetic transfer. Both links opened the same custody record and showed Juniper, Test Page - Pack Of Five as the receiving rescue, the transfer time, and who confirmed receipt. No Neon migration is required.
 
 ## Private tools on the shared directory
 
