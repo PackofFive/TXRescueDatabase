@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
           ? `/api/public/animals/${encodeURIComponent(String(row.id))}/photo`
           : null,
       })),
-    }, { headers: { "Cache-Control": "public, max-age=60, stale-while-revalidate=300" } });
+    }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("GET public urgent shelter animals failed:", error);
     return NextResponse.json({ error: "Urgent shelter animals could not be loaded." }, { status: 500 });

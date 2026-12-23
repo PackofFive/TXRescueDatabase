@@ -15,7 +15,7 @@ export async function GET() {
     }
     const requests = await sql`
       select offer.id, offer.animal_id, offer.status, offer.created_at, offer.updated_at, offer.message,
-        offer.transfer_completed_at,
+        offer.transfer_completed_at, offer.availability, offer.contact_name, offer.contact_email, offer.contact_phone,
         transfer.id as transfer_id,
         transfer.animal_snapshot as transfer_animal_snapshot,
         transfer.snapshot_captured_at,

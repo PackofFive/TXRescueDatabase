@@ -14,6 +14,7 @@ type Offer = {
   receiving_organization_name: string | null; transfer_confirmed_by_email: string | null;
 };
 type Activity = { id: string; offer_id: string; action: string; previous_status: string | null; new_status: string | null; note: string | null; created_at: string; actor_email: string };
+type OfferKind = "all" | "tag_request" | "help";
 type Filter = "needs_action" | "all" | "accepted" | "transferred" | "closed";
 
 const C = { navy: "#1E3A5F", coral: "#E85C56", muted: "#4A5D75", border: "#DCE4EC", mint: "#DCF0E8", pink: "#F2D6DC" };
@@ -24,6 +25,7 @@ export default function ShelterOffersPage() {
   const [offers, setOffers] = useState<Offer[]>([]);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [kind, setKind] = useState<OfferKind>("all");
   const [filter, setFilter] = useState<Filter>("needs_action");
   const [loading, setLoading] = useState(true);
   const [workingId, setWorkingId] = useState("");
@@ -47,21 +49,19 @@ export default function ShelterOffersPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const counts = useMemo(() => ({
-    needs_action: offers.filter((offer) => actionStatuses.has(offer.status)).length,
-    all: offers.length,
-    accepted: offers.filter((offer) => offer.status === "accepted" && !offer.transfer_completed_at).length,
-    transferred: offers.filter((offer) => Boolean(offer.transfer_completed_at)).length,
-    closed: offers.filter((offer) => closedStatuses.has(offer.status)).length,
-  }), [offers]);
+  const matchingOffers = useMemo(() => offers.filter((offer) =>
+    kind === "all" || (kind === "tag_request") === (offer.offer_type === "tag_request")
+  ), [kind, offers]);
 
-  const visibleOffers = useMemo(() => {
-    if (filter === "needs_action") return offers.filter((offer) => actionStatuses.has(offer.status));
-    if (filter === "accepted") return offers.filter((offer) => offer.status === "accepted" && !offer.transfer_completed_at);
-    if (filter === "transferred") return offers.filter((offer) => Boolean(offer.transfer_completed_at));
-    if (filter === "closed") return offers.filter((offer) => closedStatuses.has(offer.status));
-    return offers;
-  }, [filter, offers]);
+  const queues = useMemo(() => ({
+    needs_action: matchingOffers.filter((offer) => actionStatuses.has(offer.status)),
+    all: matchingOffers,
+    accepted: matchingOffers.filter((offer) => offer.status === "accepted" && !offer.transfer_completed_at),
+    transferred: matchingOffers.filter((offer) => Boolean(offer.transfer_completed_at)),
+    closed: matchingOffers.filter((offer) => closedStatuses.has(offer.status)),
+  }), [matchingOffers]);
+
+  const visibleOffers = queues[filter];
 
   async function update(id: string, status: string) {
     if (["declined", "closed"].includes(status)) {
@@ -109,9 +109,18 @@ export default function ShelterOffersPage() {
     {error ? <div role="alert" style={{ ...notice, color: "#B93A2E", background: "#FBE3DA" }}>{error}</div> : null}
     {message ? <div role="status" style={{ ...notice, background: C.mint }}>{message}</div> : null}
 
+    <section aria-label="Offer type" style={filterPanel}>
+      {([["all", "All offer types"], ["tag_request", "Rescue tags"], ["help", "Help offers"]] as const).map(([key, label]) =>
+        <button key={key} type="button" aria-pressed={kind === key} onClick={() => {
+          setKind(key);
+          if (key === "help" && filter === "transferred") setFilter("needs_action");
+        }} style={{ ...filterButton, ...(kind === key ? activeFilterButton : {}) }}>{label}</button>
+      )}
+    </section>
+
     <section aria-label="Offer filters" style={filterPanel}>
-      {([["needs_action", "Needs action"], ["all", "All"], ["accepted", "Awaiting transfer"], ["transferred", "Transferred"], ["closed", "Closed"]] as Array<[Filter, string]>).map(([key, label]) =>
-        <button key={key} type="button" onClick={() => setFilter(key)} style={{ ...filterButton, ...(filter === key ? activeFilterButton : {}) }}>{label} ({counts[key]})</button>
+      {([["needs_action", "Needs action"], ["all", "All"], ["accepted", kind === "tag_request" ? "Awaiting transfer" : kind === "help" ? "Moving forward" : "Approved or moving forward"], ["transferred", "Transferred"], ["closed", "Closed"]] as Array<[Filter, string]>).filter(([key]) => kind !== "help" || key !== "transferred").map(([key, label]) =>
+        <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)} style={{ ...filterButton, ...(filter === key ? activeFilterButton : {}) }}>{label} ({queues[key].length})</button>
       )}
     </section>
 
