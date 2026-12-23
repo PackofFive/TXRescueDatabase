@@ -150,6 +150,8 @@ Shelter staff can open Review help needed from a help offer, clear a confirmed n
 
 The Shelter Express dashboard opens the rescue-tag-only Awaiting transfer queue. On a listing with an approved tag, View approved tag opens the exact request with its rescue contact and proposed pickup timing. The receiving rescue confirms physical receipt to complete the custody transfer. Cloudflare deployed commit `ea95a66`. One live synthetic Maple tag verified the dashboard opened Rescue tags in Awaiting transfer and View approved tag opened only Maple’s request with its rescue contact and pickup timing. Test Shelter withdrew approval and unpublished Maple. No custody transfer occurred. No Neon migration is required.
 
+Shelter Express links each completed transfer on the dashboard and in the Transferred offers queue to its private, printable custody record. View all retained records still opens the archive. No Neon migration is required.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.

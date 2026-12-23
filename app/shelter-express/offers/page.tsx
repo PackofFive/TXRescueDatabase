@@ -239,7 +239,11 @@ export default function ShelterOffersPage() {
         <div style={actions}>
           <a href={`mailto:${offer.contact_email}?subject=${encodeURIComponent(`Your offer to help ${offer.animal_name}`)}`} style={primary}>Email {offer.contact_name}</a>
           {offer.contact_phone ? <a href={`tel:${offer.contact_phone}`} style={secondary}>Call {offer.contact_phone}</a> : null}
-          {!offer.transfer_completed_at?<a href={`/shelter-express/animals/${offer.animal_id}`} style={secondary}>View urgent animal</a>:null}
+          {offer.transfer_completed_at ? (
+            <a href={`/shelter-express/transfers/${encodeURIComponent(offer.id)}`} style={secondary}>Open transfer record</a>
+          ) : (
+            <a href={`/shelter-express/animals/${offer.animal_id}`} style={secondary}>View urgent animal</a>
+          )}
           {!isTag && !offer.transfer_completed_at && !offer.listing_resolved && !offer.placed_with_another_rescue ? (
             <a href={`/shelter-express/animals/${offer.animal_id}#urgent-help-needed`} style={secondary}>Review help needed</a>
           ) : null}
