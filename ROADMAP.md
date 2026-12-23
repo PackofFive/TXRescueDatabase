@@ -140,6 +140,8 @@ Urgent listing share text uses saved public details, the shelter name, and the d
 
 Public urgent listings can be filtered by species and county alongside search, priority, and deadline sorting. The URL retains the filters, animal profiles link back to that view, and Clear filters keeps the directory’s shelter selection. Listings with no recorded county are available under County not listed. Cloudflare deployed commit `db602e7`. The live Test Shelter link restored Dog, County not listed, Max, and Deadline soonest in a new tab. Clearing filters restored the defaults and retained Test Shelter. The only public listing had no recorded county, so named-county matching was checked locally with mixed fixture data. No Neon migration is required.
 
+Shelter Express can record structured help types alongside the public description. Urgent listing cards and profiles show those needs, and Help needed works with existing filters and shared URLs. Offer links preselect the corresponding visitor help type while rescue tag eligibility keeps its existing checks. Legacy descriptions remain usable.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.

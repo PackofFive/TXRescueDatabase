@@ -17,6 +17,7 @@ export async function GET(request: NextRequest) {
         animal.public_summary,
         animal.public_need,
         animal.urgent_deadline_at,
+        animal.urgent_help_types,
         animal.external_listing_url,
         animal.primary_photo_document_id,
         animal.created_at,

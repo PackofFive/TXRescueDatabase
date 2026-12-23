@@ -1,3 +1,4 @@
+import { isUrgentHelpType } from "@/lib/urgent-help";
 import {
   NextRequest,
   NextResponse,
@@ -101,6 +102,7 @@ export async function GET(
           a.public_summary,
           a.public_need,
           a.urgent_deadline_at,
+          a.urgent_help_types,
           a.external_listing_url,
 
           a.outcome_status,
@@ -741,6 +743,12 @@ export async function PATCH(
         current.public_need
       );
 
+    const helpTypes = body.urgentHelpTypes;
+    if (helpTypes !== undefined && (!Array.isArray(helpTypes) || !helpTypes.every(isUrgentHelpType))) {
+      return NextResponse.json({ error: "Choose valid urgent help types." }, { status: 400 });
+    }
+    const helpTypesJson = JSON.stringify(helpTypes === undefined ? [] : [...new Set(helpTypes)]);
+
     let urgentDeadlineAt: string | null = null;
     if (body.urgentDeadlineAt !== undefined) {
       const value = body.urgentDeadlineAt;
@@ -1038,6 +1046,9 @@ export async function PATCH(
 
           public_need =
             ${cleanPublicNeed},
+
+          urgent_help_types = case when ${helpTypes !== undefined}::boolean
+            then array(select jsonb_array_elements_text(${helpTypesJson}::jsonb)) else urgent_help_types end,
 
           urgent_deadline_at = case when ${body.urgentDeadlineAt !== undefined}::boolean
             then ${urgentDeadlineAt}::timestamptz else urgent_deadline_at end,

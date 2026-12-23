@@ -1,5 +1,7 @@
 "use client";
 
+import { UrgentHelpNeeds } from "@/app/components/UrgentHelpTypes";
+
 import { UrgentDeadline } from "@/app/components/UrgentDeadline";
 
 import { useEffect, useState } from "react";
@@ -27,6 +29,7 @@ type PublicAnimal = {
   weight_lbs: string | number | null;
 
   public_summary: string | null;
+  urgent_help_types?: string[];
   urgent_deadline_at?: string | null;
   public_need: string | null;
   external_listing_url: string | null;
@@ -354,7 +357,10 @@ export default function PublicAnimalPage() {
           {/* CURRENT NEED */}
 
           {!animal.outcome_status && isShelterExpressOrganization(animal.organization.type) && (
-            <UrgentDeadline value={animal.urgent_deadline_at}/>
+            <>
+              <UrgentDeadline value={animal.urgent_deadline_at}/>
+              <UrgentHelpNeeds value={animal.urgent_help_types} offerPath={`/pet/${encodeURIComponent(animal.id)}/help`}/>
+            </>
           )}
 
           {!adopted && animal.public_need && (

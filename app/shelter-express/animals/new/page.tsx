@@ -1,5 +1,8 @@
 "use client";
 
+import { UrgentHelpFields } from "@/app/components/UrgentHelpTypes";
+import { type UrgentHelpType } from "@/lib/urgent-help";
+
 import { DeadlineField } from "@/app/components/UrgentDeadline";
 import { deadlineFromInput } from "@/lib/urgent-deadline";
 
@@ -17,6 +20,7 @@ export default function ShelterExpressNewAnimalPage() {
   const [breed, setBreed] = useState("");
   const [urgency, setUrgency] = useState("urgent");
   const [helpNeeded, setHelpNeeded] = useState("");
+  const [helpTypes,setHelpTypes]=useState<UrgentHelpType[]>([]);
   const [deadline, setDeadline] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
@@ -59,6 +63,7 @@ export default function ShelterExpressNewAnimalPage() {
           publicSummary: helpNeeded,
           publicNeed: helpNeeded,
           urgentDeadlineAt,
+          urgentHelpTypes: helpTypes,
           publicSyncFields: ["name", "species", "breed_or_type"],
         }),
       });
@@ -106,6 +111,7 @@ export default function ShelterExpressNewAnimalPage() {
           <label style={label}>Shelter ID<input value={shelterId} onChange={(event) => setShelterId(event.target.value)} style={input} /></label>
         </div>
         <label style={label}>Breed or description<input value={breed} onChange={(event) => setBreed(event.target.value)} style={input} /></label>
+        <UrgentHelpFields value={helpTypes} onChange={setHelpTypes}/>
         <label style={label}>What help is needed?<textarea required value={helpNeeded} onChange={(event) => setHelpNeeded(event.target.value)} rows={5} style={input} placeholder="Rescue placement, foster, transport, medical support, or other urgent needs" /><span style={hint}>Required to publish; optional when saving a draft.</span></label>
         <DeadlineField value={deadline} onChange={setDeadline}/>
         <label style={label}>Photo<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setPhoto(event.target.files?.[0] ?? null)} style={input} /></label>

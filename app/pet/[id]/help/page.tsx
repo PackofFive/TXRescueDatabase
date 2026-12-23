@@ -1,5 +1,7 @@
 "use client";
 
+import { isUrgentHelpType } from "@/lib/urgent-help";
+
 import { FormEvent, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { isShelterExpressOrganization } from "@/lib/organization-types";
@@ -39,7 +41,7 @@ export default function OfferHelpPage() {
   const [account, setAccount] = useState<Account | null>(null);
   const [accountChecked, setAccountChecked] = useState(false);
   const requestedType = searchParams.get("type");
-  const initialType = requestedType === "foster" ? requestedType : "";
+  const initialType = isUrgentHelpType(requestedType) ? requestedType : "";
   const [offerType, setOfferType] = useState(initialType);
   const shelterAnimal = isShelterExpressOrganization(animal?.organization.type);
   const canRequestRescueTag = Boolean(account?.availablePortals?.includes("organization") && shelterAnimal && !animal?.tag_pending);

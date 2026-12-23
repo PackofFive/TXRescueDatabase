@@ -1,5 +1,8 @@
 "use client";
 
+import { UrgentHelpNeeds } from "@/app/components/UrgentHelpTypes";
+import { isUrgentHelpType, urgentHelpTypes } from "@/lib/urgent-help";
+
 import { UrgentDeadline } from "@/app/components/UrgentDeadline";
 import { deadlineSortValue } from "@/lib/urgent-deadline";
 
@@ -8,6 +11,7 @@ import { useSearchParams } from "next/navigation";
 
 type Animal = {
   id: string; name: string | null; species: string | null; breed_or_type: string | null;
+  urgent_help_types?: string[];
   urgent_deadline_at?: string | null;
   urgency: "urgent" | "critical"; public_summary: string | null; public_need: string | null;
   photo_url: string | null; organization_id: string; organization_name: string;
@@ -15,7 +19,7 @@ type Animal = {
 };
 
 const unlistedCounty = "__unlisted";
-const filterKeys = ["q", "species", "county", "priority", "sort"] as const;
+const filterKeys = ["q", "species", "county", "priority", "sort", "help"] as const;
 type FilterKey = typeof filterKeys[number];
 
 function optionValue(label: string | null): string {
@@ -45,7 +49,9 @@ export default function UrgentShelterAnimalsPage() {
   const priority = selectedPriority === "critical" || selectedPriority === "urgent" ? selectedPriority : "all";
   const species = optionValue(searchParams.get("species"));
   const county = optionValue(searchParams.get("county"));
-  const filtersActive = Boolean(query || deadlineSort || priority !== "all" || species || county);
+  const requestedHelp = searchParams.get("help");
+  const help = isUrgentHelpType(requestedHelp) ? requestedHelp : "";
+  const filtersActive = Boolean(query || deadlineSort || priority !== "all" || species || county || help);
 
   function updateFilters(changes: Partial<Record<FilterKey, string>>) {
     const url = new URL(window.location.href);
@@ -91,12 +97,13 @@ export default function UrgentShelterAnimalsPage() {
       return (priority === "all" || animal.urgency === priority)
         && (!species || optionValue(animal.species) === species)
         && (!county || listingCounty === county)
+        && (!help || animal.urgent_help_types?.includes(help))
         && (!needle || searchable.some((value) => value?.toLowerCase().includes(needle)));
     });
     return deadlineSort
       ? matches.sort((first, second) => deadlineSortValue(first.urgent_deadline_at) - deadlineSortValue(second.urgent_deadline_at))
       : matches;
-  }, [animals, priority, query, deadlineSort, species, county]);
+  }, [animals, priority, query, deadlineSort, species, county, help]);
   const listUrl = `/urgent-animals${searchParams.size ? `?${searchParams.toString()}` : ""}`;
   const shelterName = organizationId ? animals[0]?.organization_name : null;
 
@@ -123,11 +130,15 @@ export default function UrgentShelterAnimalsPage() {
         {county && county !== unlistedCounty && !countyOptions.some(([key]) => key === county) ? <option value={county}>{county}</option> : null}
         {countyOptions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select>
+      <select aria-label="Help needed" value={help} onChange={(event) => updateFilters({ help: event.target.value })} style={filterButton}>
+        <option value="">All help types</option>
+        {urgentHelpTypes.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
       <div style={filters}>
         {(["all", "critical", "urgent"] as const).map((value) => <button key={value} type="button" aria-pressed={priority === value} onClick={() => updateFilters({ priority: value === "all" ? "" : value })} style={{ ...filterButton, background: priority === value ? C.navy : C.white, color: priority === value ? C.white : C.navy }}>{value === "all" ? "All" : value[0].toUpperCase() + value.slice(1)}</button>)}
       </div>
       {filtersActive ? <button type="button" style={filterButton}
-        onClick={() => updateFilters({ q: "", species: "", county: "", priority: "", sort: "" })}>
+        onClick={() => updateFilters({ q: "", species: "", county: "", priority: "", sort: "", help: "" })}>
         Clear filters
       </button> : null}
     </div>
@@ -141,6 +152,7 @@ export default function UrgentShelterAnimalsPage() {
       <p style={meta}>{[animal.species, animal.breed_or_type].filter(Boolean).join(" · ") || "Animal details pending"}</p>
       <p style={shelter}>{animal.organization_name}</p><p style={meta}>{[animal.organization_city, animal.organization_county, animal.organization_state].filter(Boolean).join(" · ")}</p>
       <UrgentDeadline value={animal.urgent_deadline_at}/>
+      <UrgentHelpNeeds value={animal.urgent_help_types}/>
       {animal.public_need ? <p style={need}>{animal.public_need}</p> : animal.public_summary ? <p style={need}>{animal.public_summary}</p> : null}
       <a href={`/pet/${encodeURIComponent(animal.id)}?returnTo=${encodeURIComponent(listUrl)}`} style={primary}>View Animal &amp; Ways to Help</a></div>
     </article>)}</div>
