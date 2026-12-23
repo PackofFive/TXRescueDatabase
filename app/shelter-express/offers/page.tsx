@@ -78,7 +78,9 @@ export default function ShelterOffersPage() {
       if (!response.ok) throw new Error(data.error ?? "The offer could not be updated.");
       setOffers((rows) => rows.map((row) => row.id === id ? { ...row, status } : row));
       if (data.activity) setActivities((rows) => [data.activity, ...rows]);
-      setMessage(statusMessage(status));
+      setMessage(data.emailSent === false
+        ? `${statusMessage(status)} The visitor email could not be sent.`
+        : statusMessage(status));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The offer could not be updated.");
     } finally { setWorkingId(""); }

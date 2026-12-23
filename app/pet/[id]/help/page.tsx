@@ -34,6 +34,7 @@ export default function OfferHelpPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [statusUrl, setStatusUrl] = useState("");
+  const [statusEmailSent, setStatusEmailSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
   const [accountChecked, setAccountChecked] = useState(false);
@@ -113,6 +114,7 @@ export default function OfferHelpPage() {
       const url = new URL("/offer-status", window.location.origin);
       url.hash = data.statusToken;
       setStatusUrl(url.toString());
+      setStatusEmailSent(data.emailSent === true);
     }
     setSubmitted(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -141,7 +143,10 @@ export default function OfferHelpPage() {
               <label style={label}>Save this private link to check later
                 <input value={statusUrl} type="text" readOnly style={input} onFocus={(event) => event.currentTarget.select()} />
               </label>
-              <span style={fieldHelp}>Anyone with this link can see the offer status. Keep it private.</span>
+              <span style={fieldHelp}>
+                {statusEmailSent ? "We emailed you this link. " : "We couldn’t email this link. Save it here. "}
+                Anyone with the link can see the offer status. Keep it private.
+              </span>
             </div>
           )}
           <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>

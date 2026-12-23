@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { AuthError, requireEffectiveOrg } from "@/lib/auth";
+import { AuthError, createVisitorOfferStatusToken, requireEffectiveOrg } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { isShelterExpressOrganization } from "@/lib/organization-types";
+
+import { sendVisitorOfferEmail } from "@/lib/visitor-offer-email";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
@@ -89,7 +91,8 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "Choose a valid offer and status." }, { status: 400 });
     }
     const currentRows = await sql`
-      select offer.id, offer.status, offer.offer_type, offer.transfer_completed_at,
+      select offer.id, offer.status, offer.offer_type, offer.contact_email, offer.transfer_completed_at,
+        coalesce(nullif(animal.name, ''), nullif(animal.temporary_name, ''), 'the animal') as animal_name,
         exists (
           select 1 from shelter_offer_activity closure
           where closure.offer_id = offer.id
@@ -151,18 +154,43 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ offer: rows[0], activity: { ...activity[0], actor_email: session.email } });
     }
 
-    const rows = await sql`
-      update animal_help_offers set status = ${status}, updated_at = now()
-      where id = ${offerId}::uuid returning id, status, internal_notes, updated_at
+    const current = currentRows[0];
+    if (current.status === status) return NextResponse.json({ offer: { id: offerId, status } });
+
+    const [updated] = await sql`
+      with changed as (
+        update animal_help_offers set status = ${status}, updated_at = now()
+        where id = ${offerId}::uuid and status = ${current.status} and transfer_completed_at is null
+        returning id, status, internal_notes, updated_at
+      ), recorded as (
+        insert into shelter_offer_activity
+          (offer_id, org_id, actor_user_id, action, previous_status, new_status)
+        select id, ${orgId}::uuid, ${session.id}::uuid, 'status_changed', ${current.status}, status
+        from changed
+        returning id, offer_id, action, previous_status, new_status, note, created_at
+      )
+      select row_to_json(changed) as offer, row_to_json(recorded) as activity
+      from changed join recorded on recorded.offer_id = changed.id
     `;
-    const activity = await sql`
-      insert into shelter_offer_activity
-        (offer_id, org_id, actor_user_id, action, previous_status, new_status)
-      values
-        (${offerId}::uuid, ${orgId}::uuid, ${session.id}::uuid, 'status_changed', ${currentRows[0].status}, ${status})
-      returning id, offer_id, action, previous_status, new_status, note, created_at
-    `;
-    return NextResponse.json({ offer: rows[0], activity: { ...activity[0], actor_email: session.email } });
+    if (!updated) {
+      return NextResponse.json({ error: "This offer changed while you were reviewing it. Refresh and try again." }, { status: 409 });
+    }
+
+    let emailSent: boolean | null = null;
+    if (current.offer_type !== "tag_request" && (status === "accepted" || status === "declined" || status === "closed")) {
+      try {
+        emailSent = await sendVisitorOfferEmail({
+          to: current.contact_email,
+          animalName: current.animal_name,
+          origin: request.nextUrl.origin,
+          token: await createVisitorOfferStatusToken(offerId),
+          event: status,
+        });
+      } catch {
+        emailSent = false;
+      }
+    }
+    return NextResponse.json({ offer: updated.offer, activity: { ...updated.activity, actor_email: session.email }, emailSent });
   } catch (error) {
     if (error instanceof AuthError) return NextResponse.json({ error: error.message }, { status: error.status });
     return NextResponse.json({ error: "The offer could not be updated." }, { status: 500 });

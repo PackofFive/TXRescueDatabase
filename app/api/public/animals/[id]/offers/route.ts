@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/db";
 import { AuthError, createVisitorOfferStatusToken, requireOrgAccess, requireUser } from "@/lib/auth";
+import { sendVisitorOfferEmail } from "@/lib/visitor-offer-email";
 import { isRescueManagerOrganization, isShelterExpressOrganization } from "@/lib/organization-types";
 
 export const runtime = "edge";
@@ -42,7 +43,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const available = await sql`
-      select animal.id, animal.current_org_id, organization.org_type
+      select animal.id, animal.current_org_id, organization.org_type,
+        coalesce(nullif(animal.name, ''), nullif(animal.temporary_name, ''), 'the animal') as animal_name
       from animals animal
       join organizations organization on organization.id = animal.current_org_id
       where animal.id=${animalId} and animal.public_share_enabled=true
@@ -94,7 +96,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
          ${offerType === "tag_request" ? available[0].current_org_id : null}::uuid)
       returning id, status, created_at
     `;
-    return NextResponse.json({ offer: rows[0], statusToken }, { status: 201, headers: { "Cache-Control": "no-store" } });
+    const emailSent = statusToken
+      ? await sendVisitorOfferEmail({
+          to: contactEmail.trim(),
+          animalName: available[0].animal_name,
+          origin: req.nextUrl.origin,
+          token: statusToken,
+          event: "received",
+        })
+      : null;
+    return NextResponse.json({ offer: rows[0], statusToken, emailSent }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

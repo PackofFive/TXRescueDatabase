@@ -1,0 +1,27 @@
+import { sendPlainTextEmail } from "./email";
+
+const statusMessage = {
+  received: "Your offer was received and is waiting for the organization to review it.",
+  accepted: "The organization is moving forward with your offer. Check the status page for the latest update.",
+  declined: "The organization declined your offer. Thank you for offering to help.",
+  closed: "The organization closed your offer. Thank you for offering to help.",
+};
+
+export async function sendVisitorOfferEmail({ to, animalName, origin, token, event }: {
+  to: string;
+  animalName: string;
+  origin: string;
+  token: string;
+  event: keyof typeof statusMessage;
+}): Promise<boolean> {
+  const statusUrl = new URL("/offer-status", origin);
+  statusUrl.hash = token;
+  const subject = event === "received" ? "Pack of Five received your offer" : "Pack of Five offer status updated";
+  const { sent } = await sendPlainTextEmail(to, subject, [
+    `Your offer to help ${animalName}`,
+    statusMessage[event],
+    `Check your offer status:\n${statusUrl.href}`,
+    "Keep this link private. Anyone with it can see the offer status.",
+  ].join("\n\n"));
+  return sent;
+}

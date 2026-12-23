@@ -10,7 +10,11 @@
 
 const FROM_ADDRESS =
   process.env.RESEND_FROM_ADDRESS?.trim() ||
-  "Pack of Five <no-reply@mail.packoffive.org>";
+  "TX Animal Rescue Database <onboarding@resend.dev>";
+// ^ onboarding@resend.dev works immediately with no setup, for getting
+// started. Once you verify your own domain in the Resend dashboard, swap
+// this to something like "TX Animal Rescue Database <noreply@yourdomain.org>"
+// for better deliverability and a more trustworthy sender name.
 
 export async function sendClaimVerificationEmail(
   to: string,
@@ -164,7 +168,7 @@ export async function sendPetOwnerSignupVerificationEmail(
   }
 }
 
-export async function sendClaimCaseEmail(
+export async function sendPlainTextEmail(
   to: string,
   subject: string,
   message: string
@@ -187,6 +191,8 @@ export async function sendClaimCaseEmail(
     return { sent: false, providerMessageId: null, error: error instanceof Error ? error.message.slice(0, 1000) : "Email request failed." };
   }
 }
+
+export const sendClaimCaseEmail = sendPlainTextEmail;
 
 export async function sendPlatformAdministratorInviteEmail(
   to: string,
