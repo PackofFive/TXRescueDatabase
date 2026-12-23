@@ -144,7 +144,7 @@ Shelter Express can record structured help types alongside the public descriptio
 
 Review offers on an urgent animal card opens the Shelter Express queue scoped to that animal, including when it only has closed offers. The animal remains selected across status tabs, and help offers can be narrowed by help type. Staff can clear either filter independently. Cloudflare deployed commit `8fa727f`. One live check opened Review offers from Maple’s card, retained Maple in Closed, and showed the existing offer under Foster care while Transport hid it. Both clear controls preserved the other filter. No listing or offer was changed. No Neon migration is required.
 
-New offers and rescue tag requests on published urgent shelter listings notify one approved Shelter Express owner or administrator. The email includes the animal, offer type, and an authorized link to the exact offer. Submitter details stay in the shelter queue, and a notification failure leaves the offer saved. No Neon migration is required.
+New offers and rescue tag requests on published urgent shelter listings notify one approved Shelter Express owner or administrator. The email includes the animal, offer type, and an authorized link to the exact offer. Submitter details stay in the shelter queue, and a notification failure leaves the offer saved. Cloudflare deployed commit `fc2b0e4`. One live Maple transport offer produced one delivered Test Shelter notification. Its exact link opened only that offer in Needs action using the existing shelter session, and the email omitted the test submitter details. Maple was unpublished afterward. No Neon migration is required.
 
 ## Private tools on the shared directory
 
