@@ -138,6 +138,8 @@ Shelter Express flags passed deadlines on the dashboard and links to a filtered 
 
 Urgent listing share text uses saved public details, the shelter name, and the deadline with its time zone. Shelter staff can copy the post or link and select the same text if clipboard access is unavailable. Public animal links serve listing-specific social preview metadata while published and generic metadata after unpublishing. Cloudflare deployed commit `df5e04c`. One live Maple test showed copy success, verified the selectable text and link, and confirmed listing-specific Open Graph metadata switched to generic after unpublishing. The browser automation could not read back the page clipboard, so exact clipboard content, forced rejection, and the public-photo metadata branch were checked locally. No Neon migration is required.
 
+Public urgent listings can be filtered by species and county alongside search, priority, and deadline sorting. The URL retains the filters, animal profiles link back to that view, and Clear filters keeps the directory’s shelter selection. Listings with no recorded county are available under County not listed. No Neon migration is required.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.

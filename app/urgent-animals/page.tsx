@@ -14,6 +14,23 @@ type Animal = {
   organization_city: string | null; organization_county: string | null; organization_state: string | null;
 };
 
+const unlistedCounty = "__unlisted";
+const filterKeys = ["q", "species", "county", "priority", "sort"] as const;
+type FilterKey = typeof filterKeys[number];
+
+function optionValue(label: string | null): string {
+  return label?.trim().toLowerCase() ?? "";
+}
+
+function listingOptions(labels: (string | null)[]): [string, string][] {
+  const options = new Map<string, string>();
+  for (const label of labels) {
+    const key = optionValue(label);
+    if (key && label && !options.has(key)) options.set(key, label.trim());
+  }
+  return [...options].sort((first, second) => first[1].localeCompare(second[1]));
+}
+
 const C = { navy: "#1E3A5F", coral: "#E85C56", red: "#B9362B", mint: "#DCF0E8", muted: "#4A5D75", border: "#DCE4EC", white: "#FFF" };
 
 export default function UrgentShelterAnimalsPage() {
@@ -22,29 +39,65 @@ export default function UrgentShelterAnimalsPage() {
   const [animals, setAnimals] = useState<Animal[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [query, setQuery] = useState("");
-  const [deadlineSort, setDeadlineSort] = useState(false);
-  const [priority, setPriority] = useState<"all" | "critical" | "urgent">("all");
+  const query = searchParams.get("q") ?? "";
+  const deadlineSort = searchParams.get("sort") === "deadline";
+  const selectedPriority = searchParams.get("priority");
+  const priority = selectedPriority === "critical" || selectedPriority === "urgent" ? selectedPriority : "all";
+  const species = optionValue(searchParams.get("species"));
+  const county = optionValue(searchParams.get("county"));
+  const filtersActive = Boolean(query || deadlineSort || priority !== "all" || species || county);
+
+  function updateFilters(changes: Partial<Record<FilterKey, string>>) {
+    const url = new URL(window.location.href);
+    for (const key of filterKeys) {
+      const value = changes[key];
+      if (value === undefined) continue;
+      if (value) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
+    }
+    window.history.replaceState(null, "", url);
+  }
 
   useEffect(() => {
+    const controller = new AbortController();
     const suffix = organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : "";
-    fetch(`/api/public/urgent-animals${suffix}`, { cache: "no-store" })
+    setLoading(true);
+    setError("");
+    setAnimals([]);
+    fetch(`/api/public/urgent-animals${suffix}`, { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error ?? "Urgent shelter animals could not be loaded.");
-        setAnimals(Array.isArray(data.animals) ? data.animals : []);
+        if (!controller.signal.aborted) setAnimals(Array.isArray(data.animals) ? data.animals : []);
       })
-      .catch((reason) => setError(reason instanceof Error ? reason.message : "Urgent shelter animals could not be loaded."))
-      .finally(() => setLoading(false));
+      .catch((reason) => {
+        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Urgent shelter animals could not be loaded.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
   }, [organizationId]);
 
+  const speciesOptions = useMemo(() => listingOptions(animals.map((animal) => animal.species)), [animals]);
+  const countyOptions = useMemo(() => listingOptions(animals.map((animal) => animal.organization_county)), [animals]);
+  const hasUnlistedCounty = animals.some((animal) => !optionValue(animal.organization_county));
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    const matches = animals.filter((animal) => (priority === "all" || animal.urgency === priority) && (!needle || [animal.name, animal.species, animal.breed_or_type, animal.organization_name, animal.organization_city, animal.organization_county, animal.organization_state].filter(Boolean).some((value) => String(value).toLowerCase().includes(needle))));
+    const matches = animals.filter((animal) => {
+      const listingCounty = optionValue(animal.organization_county) || unlistedCounty;
+      const searchable = [animal.name, animal.species, animal.breed_or_type, animal.organization_name,
+        animal.organization_city, animal.organization_county, animal.organization_state];
+      return (priority === "all" || animal.urgency === priority)
+        && (!species || optionValue(animal.species) === species)
+        && (!county || listingCounty === county)
+        && (!needle || searchable.some((value) => value?.toLowerCase().includes(needle)));
+    });
     return deadlineSort
       ? matches.sort((first, second) => deadlineSortValue(first.urgent_deadline_at) - deadlineSortValue(second.urgent_deadline_at))
       : matches;
-  }, [animals, priority, query, deadlineSort]);
+  }, [animals, priority, query, deadlineSort, species, county]);
+  const listUrl = `/urgent-animals${searchParams.size ? `?${searchParams.toString()}` : ""}`;
   const shelterName = organizationId ? animals[0]?.organization_name : null;
 
   return <section style={{ maxWidth: 1120, margin: "0 auto" }}>
@@ -54,14 +107,29 @@ export default function UrgentShelterAnimalsPage() {
     {organizationId ? <a href="/urgent-animals" style={textLink}>View urgent animals from all shelters</a> : null}
     <div style={notice}><strong>Can your rescue help?</strong> Open the animal’s public profile to review the shelter’s request and send an offer. An offer or tag request does not transfer custody.</div>
     <div style={tools}>
-      <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search animal, breed, shelter, or location" aria-label="Search urgent shelter animals" style={input}/>
-      <select aria-label="Sort urgent shelter animals" value={deadlineSort ? "deadline" : "priority"} onChange={(event) => setDeadlineSort(event.target.value === "deadline")} style={filterButton}>
+      <input value={query} onChange={(event) => updateFilters({ q: event.target.value })} placeholder="Search animal, breed, shelter, or location" aria-label="Search urgent shelter animals" style={input}/>
+      <select aria-label="Sort urgent shelter animals" value={deadlineSort ? "deadline" : "priority"} onChange={(event) => updateFilters({ sort: event.target.value === "deadline" ? "deadline" : "" })} style={filterButton}>
         <option value="priority">Priority first</option>
         <option value="deadline">Deadline soonest</option>
       </select>
+      <select aria-label="Species" value={species} onChange={(event) => updateFilters({ species: event.target.value })} style={filterButton}>
+        <option value="">All species</option>
+        {species && !speciesOptions.some(([key]) => key === species) ? <option value={species}>{species}</option> : null}
+        {speciesOptions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      </select>
+      <select aria-label="County" value={county} onChange={(event) => updateFilters({ county: event.target.value })} style={filterButton}>
+        <option value="">All counties</option>
+        {hasUnlistedCounty || county === unlistedCounty ? <option value={unlistedCounty}>County not listed</option> : null}
+        {county && county !== unlistedCounty && !countyOptions.some(([key]) => key === county) ? <option value={county}>{county}</option> : null}
+        {countyOptions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      </select>
       <div style={filters}>
-        {(["all", "critical", "urgent"] as const).map((value) => <button key={value} type="button" onClick={() => setPriority(value)} style={{ ...filterButton, background: priority === value ? C.navy : C.white, color: priority === value ? C.white : C.navy }}>{value === "all" ? "All" : value[0].toUpperCase() + value.slice(1)}</button>)}
+        {(["all", "critical", "urgent"] as const).map((value) => <button key={value} type="button" aria-pressed={priority === value} onClick={() => updateFilters({ priority: value === "all" ? "" : value })} style={{ ...filterButton, background: priority === value ? C.navy : C.white, color: priority === value ? C.white : C.navy }}>{value === "all" ? "All" : value[0].toUpperCase() + value.slice(1)}</button>)}
       </div>
+      {filtersActive ? <button type="button" style={filterButton}
+        onClick={() => updateFilters({ q: "", species: "", county: "", priority: "", sort: "" })}>
+        Clear filters
+      </button> : null}
     </div>
     {loading ? <div style={empty}>Loading urgent shelter animals…</div> : null}
     {error ? <div role="alert" style={errorBox}>{error}</div> : null}
@@ -74,7 +142,7 @@ export default function UrgentShelterAnimalsPage() {
       <p style={shelter}>{animal.organization_name}</p><p style={meta}>{[animal.organization_city, animal.organization_county, animal.organization_state].filter(Boolean).join(" · ")}</p>
       <UrgentDeadline value={animal.urgent_deadline_at}/>
       {animal.public_need ? <p style={need}>{animal.public_need}</p> : animal.public_summary ? <p style={need}>{animal.public_summary}</p> : null}
-      <a href={`/pet/${encodeURIComponent(animal.id)}?returnTo=${encodeURIComponent(`/urgent-animals${organizationId ? `?organizationId=${organizationId}` : ""}`)}`} style={primary}>View Animal &amp; Ways to Help</a></div>
+      <a href={`/pet/${encodeURIComponent(animal.id)}?returnTo=${encodeURIComponent(listUrl)}`} style={primary}>View Animal &amp; Ways to Help</a></div>
     </article>)}</div>
   </section>;
 }
