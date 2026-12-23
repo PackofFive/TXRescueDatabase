@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { isUrgentHelpType, urgentHelpTypes, type UrgentHelpType } from "@/lib/urgent-help";
 
 type Offer = {
   id: string; animal_id: string; animal_name: string; offer_type: string;
@@ -27,6 +28,8 @@ export default function ShelterOffersPage() {
   const [offers, setOffers] = useState<Offer[]>([]);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [animalId, setAnimalId] = useState("");
+  const [helpType, setHelpType] = useState<UrgentHelpType | "">("");
   const [kind, setKind] = useState<OfferKind>("all");
   const [filter, setFilter] = useState<Filter>("needs_action");
   const [loading, setLoading] = useState(true);
@@ -36,7 +39,14 @@ export default function ShelterOffersPage() {
   const [message, setMessage] = useState("");
 
   useEffect(() => {
-    const requestedView = new URLSearchParams(window.location.search).get("view");
+    const params = new URLSearchParams(window.location.search);
+    const requestedView = params.get("view");
+    setAnimalId(params.get("animalId") ?? "");
+    const requestedHelp = params.get("help");
+    if (isUrgentHelpType(requestedHelp)) {
+      setHelpType(requestedHelp);
+      setKind("help");
+    }
     if (["needs_action", "all", "accepted", "transferred", "closed"].includes(requestedView ?? "")) {
       setFilter(requestedView as Filter);
     }
@@ -52,9 +62,31 @@ export default function ShelterOffersPage() {
       .finally(() => setLoading(false));
   }, []);
 
+  const selectedAnimalName = animalId ? offers.find((offer) => offer.animal_id === animalId)?.animal_name : null;
   const matchingOffers = useMemo(() => offers.filter((offer) =>
-    kind === "all" || (kind === "tag_request") === (offer.offer_type === "tag_request")
-  ), [kind, offers]);
+    (!animalId || offer.animal_id === animalId)
+    && (!helpType || offer.offer_type === helpType)
+    && (kind === "all" || (kind === "tag_request") === (offer.offer_type === "tag_request"))
+  ), [animalId, helpType, kind, offers]);
+
+  function updateFilterUrl(key: "animalId" | "help" | "view", value: string) {
+    const url = new URL(window.location.href);
+    if (value) url.searchParams.set(key, value);
+    else url.searchParams.delete(key);
+    window.history.replaceState(null, "", url);
+  }
+
+  function selectHelpType(value: string) {
+    const selected = isUrgentHelpType(value) ? value : "";
+    setHelpType(selected);
+    updateFilterUrl("help", selected);
+    if (selected) setKind("help");
+  }
+
+  function selectView(value: Filter) {
+    setFilter(value);
+    updateFilterUrl("view", value === "needs_action" ? "" : value);
+  }
 
   const queues = useMemo(() => ({
     needs_action: matchingOffers.filter((offer) => actionStatuses.has(offer.status)),
@@ -121,14 +153,37 @@ export default function ShelterOffersPage() {
       {([["all", "All offer types"], ["tag_request", "Rescue tags"], ["help", "Help offers"]] as const).map(([key, label]) =>
         <button key={key} type="button" aria-pressed={kind === key} onClick={() => {
           setKind(key);
-          if (key === "help" && filter === "transferred") setFilter("needs_action");
+          if (key === "tag_request") selectHelpType("");
+          if (key === "help" && filter === "transferred") selectView("needs_action");
         }} style={{ ...filterButton, ...(kind === key ? activeFilterButton : {}) }}>{label}</button>
       )}
     </section>
 
+    <section aria-label="Animal and help filters" style={filterPanel}>
+      {animalId ? <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <span><strong>Animal</strong> {selectedAnimalName || "Selected animal"}</span>
+        <button type="button" style={filterButton} onClick={() => {
+          setAnimalId("");
+          updateFilterUrl("animalId", "");
+        }}>Clear animal filter</button>
+      </div> : null}
+      {kind !== "tag_request" ? <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <label>Help type{" "}
+          <select value={helpType} onChange={(event) => {
+            selectHelpType(event.target.value);
+            if (event.target.value && filter === "transferred") selectView("needs_action");
+          }} style={filterButton}>
+            <option value="">All help types</option>
+            {urgentHelpTypes.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+        </label>
+        {helpType ? <button type="button" style={filterButton} onClick={() => selectHelpType("")}>Clear help type</button> : null}
+      </div> : null}
+    </section>
+
     <section aria-label="Offer filters" style={filterPanel}>
       {([["needs_action", "Needs action"], ["all", "All"], ["accepted", kind === "tag_request" ? "Awaiting transfer" : kind === "help" ? "Moving forward" : "Approved or moving forward"], ["transferred", "Transferred"], ["closed", "Closed"]] as Array<[Filter, string]>).filter(([key]) => kind !== "help" || key !== "transferred").map(([key, label]) =>
-        <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)} style={{ ...filterButton, ...(filter === key ? activeFilterButton : {}) }}>{label} ({queues[key].length})</button>
+        <button key={key} type="button" aria-pressed={filter === key} onClick={() => selectView(key)} style={{ ...filterButton, ...(filter === key ? activeFilterButton : {}) }}>{label} ({queues[key].length})</button>
       )}
     </section>
 
