@@ -110,9 +110,11 @@ export async function GET(
 
           a.created_at,
           a.current_org_id,
-          a.primary_photo_document_id
+          a.primary_photo_document_id,
+          organization.name as organization_name
 
         from animals a
+        join organizations organization on organization.id = a.current_org_id
 
         where
           a.id = ${animalId}
