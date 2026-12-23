@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AuthError, requireEffectiveOrg } from "@/lib/auth";
-import { sql } from "@/lib/db";
+import { sql, sqlTransaction } from "@/lib/db";
+import { notifyShelterReturn } from "@/lib/shelter-return-email";
+import { shelterReturnIdPattern } from "@/lib/shelter-return-links";
 
 export const runtime = "edge";
-
-const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 function reply(data: object, status = 200) {
   return NextResponse.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -58,13 +58,31 @@ export async function POST(request: NextRequest) {
     const origin = request.headers.get("origin");
     if (origin && origin !== request.nextUrl.origin) return reply({ error: "Request rejected." }, 403);
     const { transferId, action } = await request.json().catch(() => null) ?? {};
-    if (typeof transferId !== "string" || !uuid.test(transferId) || !["request", "confirm"].includes(action)) {
+    if (typeof transferId !== "string" || !shelterReturnIdPattern.test(transferId) || (action !== "request" && action !== "confirm")) {
       return reply({ error: "Choose a transfer and a valid return action." }, 400);
     }
-    await sql`
-      select process_shelter_custody_return(${transferId}::uuid, ${orgId}::uuid, ${session.id}::uuid, ${action})
-    `;
-    return reply({ ok: true });
+    // Use the same animal lock as the custody function before reading the prior
+    // state. Concurrent requests and confirmations can each notify only once.
+    const [, before] = await sqlTransaction((tx) => [
+      tx`
+        select animal.id
+        from animal_transfer_events transfer
+        join animals animal on animal.id = transfer.animal_id
+        where transfer.id = ${transferId}::uuid and
+          ${orgId}::uuid = case when ${action} = 'request' then transfer.to_org_id else transfer.from_org_id end
+        for update of animal
+      `,
+      tx`
+        select requested_at, confirmed_at from shelter_custody_returns
+        where transfer_id = ${transferId}::uuid
+      `,
+      tx`
+        select process_shelter_custody_return(${transferId}::uuid, ${orgId}::uuid, ${session.id}::uuid, ${action})
+      `,
+    ], { isolationLevel: "ReadCommitted" });
+    const repeated = action === "request" ? before[0]?.requested_at : before[0]?.confirmed_at;
+    const emailSent = repeated ? null : await notifyShelterReturn(transferId, action, request.nextUrl.origin);
+    return reply({ ok: true, emailSent });
   } catch (error) {
     return failure(error);
   }

@@ -10,6 +10,7 @@ import {
   useSearchParams,
 } from "next/navigation";
 
+import { isShelterReturnDestination } from "@/lib/shelter-return-links";
 import { parseSignInPortal, signInPortalHref, type RequestedPortal } from "@/lib/sign-in-portal";
 
 export const runtime =
@@ -124,6 +125,7 @@ export default function LoginPage() {
     || /^\/portal\/shelter-tags\?request=[0-9a-f-]{36}$/i.test(nextPath)
     || /^\/shelter-express\/offers\?offerId=[0-9a-f-]{36}$/i.test(nextPath)
     || (requestedPortal === "shelter" && /^\/shelter-express\/transfers\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(nextPath))
+    || isShelterReturnDestination(nextPath, requestedPortal)
     ? nextPath
     : null;
 

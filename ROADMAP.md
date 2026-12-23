@@ -98,6 +98,8 @@ The application handlers and migration passed a disposable PostgreSQL test using
 
 Live portal check, December 21, 2026: Test Page - Pack Of Five requested the return of the existing private synthetic custody-test animal. While the request was pending, Neon showed rescue custody and no shelter intake. Test Shelter confirmed receipt in Shelter Express, and the linked private intake became available to Test Shelter. The rescue retained its closed case. CNC’s original care-note link still denied access, while Test Shelter opened the original note from the revoked assignment.
 
+The rescue’s return request sends one email to the original shelter and adds a dashboard link to that exact return. The shelter’s receipt confirmation sends one email to the rescue with its completed return link. Both links preserve the signed-in destination, and the custody change still requires the original shelter to confirm receipt. A local PostgreSQL check confirmed one email per step across concurrent and repeated submissions and one private intake after receipt. No Neon migration is required.
+
 ## Portal sign-in follow-up
 
 Deployed and verified December 21, 2026. The Shelter Express sign-in accepts both the canonical shelter link and the longer shelter-express link used during live testing. The longer link now opens the Shelter Express form. Existing portal access checks still determine which account can enter the workspace. Verified the link handling for every existing portal and the default. Cloudflare deployed GitHub commit `7c210b9`. The live longer link displayed the Shelter Express heading and sign-in form. No Neon migration was required.
