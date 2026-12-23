@@ -1,6 +1,14 @@
 import { sendPlainTextEmail } from "./email";
 
 const decisions = {
+  listing_resolved: {
+    subject: "Pack of Five listing resolved",
+    instructions: "The shelter resolved this listing and closed your tag request. You can find it in Transfer History.",
+  },
+  placed_with_another_rescue: {
+    subject: "Pack of Five rescue tag closed after placement",
+    instructions: "The animal has been placed, and your tag request is closed. You can find it in Transfer History.",
+  },
   approved: {
     subject: "Pack of Five rescue tag approved",
     instructions: "The shelter approved your rescue tag. Coordinate pickup with the shelter, then choose Confirm Animal Received only after the animal is physically in your rescue’s care.",

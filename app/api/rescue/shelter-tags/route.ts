@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AuthError, requireEffectiveOrg } from "@/lib/auth";
 import { sql } from "@/lib/db";
+import { notifyClosedOffers, type ClosedOffer } from "@/lib/offer-closure-email";
 import { isShelterExpressOrganization } from "@/lib/organization-types";
 
 export const runtime = "edge";
@@ -110,6 +111,33 @@ export async function POST(request: NextRequest) {
         ${offerId}::uuid, ${orgId}::uuid, ${session.id}::uuid
       )
     `;
+    // The transfer function succeeds only once. Its closure audit rows share the event timestamp.
+    try {
+      const notices = await sql`
+        select offer.id, offer.contact_email, offer.offer_type, transfer.from_org_id,
+          coalesce(nullif(animal.name, ''), nullif(animal.temporary_name, ''), 'the animal') as animal_name
+        from animal_transfer_events transfer
+        join animals animal on animal.id = transfer.animal_id
+        join animal_help_offers offer on offer.animal_id = transfer.animal_id
+        join shelter_offer_activity activity on activity.offer_id = offer.id
+          and activity.org_id = transfer.from_org_id
+          and activity.action = 'auto_closed_after_transfer'
+          and activity.created_at = transfer.completed_at
+        where transfer.offer_id = ${offerId}::uuid and transfer.to_org_id = ${orgId}::uuid
+          and offer.id <> transfer.offer_id
+      `;
+      if (notices.length) {
+        await notifyClosedOffers({
+          offers: notices as ClosedOffer[],
+          shelterId: notices[0].from_org_id,
+          animalName: notices[0].animal_name,
+          origin: request.nextUrl.origin,
+          decision: "placed_with_another_rescue",
+        });
+      }
+    } catch {
+      console.error("Could not process competing offer closure notices after a completed transfer.");
+    }
     return NextResponse.json({ transfer: rows[0] });
   } catch (error) {
     if (error instanceof AuthError) return NextResponse.json({ error: error.message }, { status: error.status });

@@ -69,6 +69,7 @@ export async function GET() {
         activity.new_status, activity.note, activity.created_at,
         case
           when activity.action = 'auto_closed_after_transfer' then 'System'
+          when activity.actor_user_id is null and activity.note = 'Automatic closure email could not be sent.' then 'System'
           when activity.action = 'status_changed' and activity.new_status = 'closed'
             and activity.note = 'Withdrawn by rescue' then 'Requesting rescue'
           else coalesce(account.email, 'Former staff member')

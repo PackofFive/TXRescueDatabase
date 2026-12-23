@@ -4,6 +4,7 @@ import {
 } from "next/server";
 
 import { sql } from "@/lib/db";
+import { notifyClosedOffers, type ClosedOffer } from "@/lib/offer-closure-email";
 import { isShelterExpressOrganization } from "@/lib/organization-types";
 
 import {
@@ -414,13 +415,13 @@ export async function POST(
           update animal_help_offers offer set status = 'closed', updated_at = now()
           from active_offers, resolved_animal
           where offer.id = active_offers.id and offer.animal_id = resolved_animal.id
-          returning offer.id, active_offers.status as previous_status
+          returning offer.id, offer.contact_email, offer.offer_type, active_offers.status as previous_status
         ), recorded as (
           insert into shelter_offer_activity
             (offer_id, org_id, actor_user_id, action, previous_status, new_status, note)
           select id, ${orgId}::uuid, ${session.id}::uuid, 'status_changed', previous_status, 'closed', 'Listing resolved'
           from closed_offers
-        )
+        ), saved_outcome as (
         insert into animal_outcomes (
           animal_id,
           org_id,
@@ -496,6 +497,10 @@ export async function POST(
           recorded_by,
           created_at,
           updated_at
+        )
+        select saved_outcome.*,
+          coalesce((select json_agg(closed_offers) from closed_offers), '[]'::json) as closed_offers
+        from saved_outcome
       `;
 
     if (!rows[0]) {
@@ -504,6 +509,15 @@ export async function POST(
         { status: 409 }
       );
     }
+
+    const { closed_offers: closedOffers, ...outcome } = rows[0];
+    const closureEmailFailures = await notifyClosedOffers({
+      offers: closedOffers as ClosedOffer[],
+      shelterId: orgId,
+      animalName: animal.name || animal.temporary_name || "the animal",
+      origin: req.nextUrl.origin,
+      decision: "listing_resolved",
+    });
 
     /* =====================================================
        TIMELINE EVENT
@@ -622,8 +636,8 @@ export async function POST(
     }
 
     return NextResponse.json({
-      outcome:
-        rows[0],
+      outcome,
+      closureEmailFailures,
     });
   } catch (err) {
     if (
