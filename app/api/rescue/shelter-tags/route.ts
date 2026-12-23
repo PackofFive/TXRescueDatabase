@@ -22,6 +22,11 @@ export async function GET() {
           order by activity.created_at desc, activity.id desc
           limit 1
         ), false) as approval_withdrawn,
+        exists (
+          select 1 from shelter_offer_activity activity
+          where activity.offer_id = offer.id and activity.action = 'status_changed'
+            and activity.new_status = 'closed' and activity.note = 'Withdrawn by rescue'
+        ) as withdrawn_by_rescue,
         offer.transfer_completed_at, offer.availability, offer.contact_name, offer.contact_email, offer.contact_phone,
         transfer.id as transfer_id,
         transfer.animal_snapshot as transfer_animal_snapshot,
@@ -66,6 +71,31 @@ export async function POST(request: NextRequest) {
     }
     const body = await request.json().catch(() => null);
     const offerId = typeof body?.offerId === "string" ? body.offerId : "";
+    if (offerId && body?.action === "withdraw") {
+      const [withdrawn] = await sql`
+        with candidate as (
+          select offer.id, offer.status, coalesce(offer.source_org_id, animal.current_org_id) as shelter_id
+          from animal_help_offers offer
+          join animals animal on animal.id = offer.animal_id
+          where offer.id = ${offerId}::uuid and offer.requesting_org_id = ${orgId}::uuid
+            and offer.offer_type = 'tag_request' and offer.transfer_completed_at is null
+            and offer.status in ('new', 'reviewing', 'contacted', 'accepted')
+          for update of offer
+        ), changed as (
+          update animal_help_offers offer set status = 'closed', updated_at = now()
+          from candidate where offer.id = candidate.id
+          returning offer.id, candidate.status as previous_status, candidate.shelter_id
+        )
+        insert into shelter_offer_activity
+          (offer_id, org_id, actor_user_id, action, previous_status, new_status, note)
+        select id, shelter_id, ${session.id}::uuid, 'status_changed', previous_status, 'closed', 'Withdrawn by rescue'
+        from changed returning offer_id
+      `;
+      if (!withdrawn) {
+        return NextResponse.json({ error: "This request is no longer eligible for withdrawal. Refresh to see its latest status." }, { status: 409 });
+      }
+      return NextResponse.json({ withdrawn: true });
+    }
     const confirmed = body?.confirmed === true;
     if (!offerId || !confirmed) {
       return NextResponse.json({ error: "Confirm that the physical transfer has been completed." }, { status: 400 });

@@ -124,6 +124,8 @@ Shelter Express offers now separate rescue tags and help offers. Approved rescue
 
 Tag approval withdrawal asks for confirmation and allows an optional reason in private shelter activity. Rescue Manager displays Approval withdrawn and removes the receipt action while the request is back under review. Published listings reopen for eligible rescue tags once approval is withdrawn. Cloudflare deployed commit `5db1661` on December 22, 2026. One live Maple test confirmed that the shelter could read the reason in private activity, the reason was absent from the rescue and public screens, the receipt action disappeared, and Request Rescue Tag returned for the eligible rescue. Maple remained with Test Shelter and was unpublished afterward. No migration was required.
 
+Rescues can withdraw a pending or approved tag before receipt. The request stays in both organizations’ history as Withdrawn by rescue. If approved, withdrawal removes the receipt action and reopens the public listing for eligible tag requests without changing custody. No Neon migration is required.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.

@@ -25,6 +25,11 @@ export async function GET() {
         offer.availability, offer.household_info, offer.message, offer.status,
         offer.created_at, offer.updated_at, offer.internal_notes, offer.transfer_completed_at,
         exists (
+          select 1 from shelter_offer_activity activity
+          where activity.offer_id = offer.id and activity.action = 'status_changed'
+            and activity.new_status = 'closed' and activity.note = 'Withdrawn by rescue'
+        ) as withdrawn_by_rescue,
+        exists (
           select 1 from shelter_offer_activity closure
           where closure.offer_id = offer.id
             and closure.action = 'auto_closed_after_transfer'
@@ -58,6 +63,8 @@ export async function GET() {
         activity.new_status, activity.note, activity.created_at,
         case
           when activity.action = 'auto_closed_after_transfer' then 'System'
+          when activity.action = 'status_changed' and activity.new_status = 'closed'
+            and activity.note = 'Withdrawn by rescue' then 'Requesting rescue'
           else coalesce(account.email, 'Former staff member')
         end as actor_email
       from shelter_offer_activity activity
@@ -97,6 +104,11 @@ export async function PATCH(request: NextRequest) {
       select offer.id, offer.status, offer.offer_type, offer.contact_email, offer.transfer_completed_at,
         coalesce(nullif(animal.name, ''), nullif(animal.temporary_name, ''), 'the animal') as animal_name,
         exists (
+          select 1 from shelter_offer_activity activity
+          where activity.offer_id = offer.id and activity.action = 'status_changed'
+            and activity.new_status = 'closed' and activity.note = 'Withdrawn by rescue'
+        ) as withdrawn_by_rescue,
+        exists (
           select 1 from shelter_offer_activity closure
           where closure.offer_id = offer.id
             and closure.action = 'auto_closed_after_transfer'
@@ -110,6 +122,9 @@ export async function PATCH(request: NextRequest) {
     if (!currentRows[0]) return NextResponse.json({ error: "Offer not found." }, { status: 404 });
     if (currentRows[0].transfer_completed_at) {
       return NextResponse.json({ error: "Completed transfer records are read-only." }, { status: 409 });
+    }
+    if (action === "change_status" && currentRows[0].withdrawn_by_rescue) {
+      return NextResponse.json({ error: "The rescue withdrew this request. A new tag request is needed." }, { status: 409 });
     }
     if (action === "change_status" && currentRows[0].placed_with_another_rescue) {
       return NextResponse.json({ error: "This request closed after the animal transferred to another rescue and cannot be reopened." }, { status: 409 });

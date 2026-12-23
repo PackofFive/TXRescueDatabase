@@ -1,12 +1,13 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
 
-type TagRequest={approval_withdrawn?:boolean;id:string;animal_id:string;status:string;created_at:string;updated_at:string|null;message:string|null;availability?:string|null;contact_name?:string|null;contact_email?:string|null;contact_phone?:string|null;transfer_completed_at:string|null;placed_with_another_rescue:boolean;animal_name:string;species:string|null;breed_or_type:string|null;urgency:string|null;public_share_enabled:boolean;outcome_status:string|null;shelter_name:string;shelter_city:string|null;shelter_state:string|null};
+type TagRequest={withdrawn_by_rescue?:boolean;approval_withdrawn?:boolean;id:string;animal_id:string;status:string;created_at:string;updated_at:string|null;message:string|null;availability?:string|null;contact_name?:string|null;contact_email?:string|null;contact_phone?:string|null;transfer_completed_at:string|null;placed_with_another_rescue:boolean;animal_name:string;species:string|null;breed_or_type:string|null;urgency:string|null;public_share_enabled:boolean;outcome_status:string|null;shelter_name:string;shelter_city:string|null;shelter_state:string|null};
 const C={navy:"#1E3A5F",coral:"#E85C56",red:"#B9362B",mint:"#DCF0E8",muted:"#4A5D75",border:"#DCE4EC",white:"#FFFFFF"};
 const pendingStatuses=new Set(["new","reviewing","contacted"]),approvedStatuses=new Set(["accepted"]);
 
 export default function ShelterTagsPage(){
  const [requests,setRequests]=useState<TagRequest[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(""),[workingId,setWorkingId]=useState("");
+ const [withdrawId,setWithdrawId]=useState("");
  const [view,setView]=useState<"pending"|"approved"|"history">("pending");
  const [historySearch,setHistorySearch]=useState("");
  const [historyFrom,setHistoryFrom]=useState(""),[historyTo,setHistoryTo]=useState("");
@@ -19,8 +20,19 @@ export default function ShelterTagsPage(){
   setWorkingId(offerId);setError("");
   try{const response=await fetch("/api/rescue/shelter-tags",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({offerId,confirmed:true})});const data=await response.json();if(!response.ok)throw new Error(data.error??"The transfer could not be completed.");setRequests(current=>current.map(item=>item.id===offerId?{...item,transfer_completed_at:data.transfer?.completed_at??new Date().toISOString(),public_share_enabled:false}:item));setView("history")}catch(reason){setError(reason instanceof Error?reason.message:"The transfer could not be completed.")}finally{setWorkingId("")}
  }
+ async function withdrawRequest(offerId:string){
+  setWorkingId(offerId);setError("");
+  try{
+   const response=await fetch("/api/rescue/shelter-tags",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({offerId,action:"withdraw"})});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.error??"The request could not be withdrawn.");
+   setRequests(current=>current.map(item=>item.id===offerId?{...item,status:"closed",withdrawn_by_rescue:true,updated_at:new Date().toISOString()}:item));
+   setWithdrawId("");setView("history");
+  }catch(reason){setError(reason instanceof Error?reason.message:"The request could not be withdrawn.")}
+  finally{setWorkingId("")}
+ }
  function exportHistory(){
-  const rows=[["Record type","Offer ID","Animal","Shelter","Location","Species","Breed or type","Status","Requested","Transferred","Message"],...visible.map(item=>[item.transfer_completed_at?"Completed transfer":"Closed tag request",item.id,item.animal_name,item.shelter_name,[item.shelter_city,item.shelter_state].filter(Boolean).join(", "),item.species||"",item.breed_or_type||"",item.transfer_completed_at?"Transferred":item.placed_with_another_rescue?"Placed with another rescue":statusLabel(item.status),item.created_at,item.transfer_completed_at||"",item.message||""])];
+  const rows=[["Record type","Offer ID","Animal","Shelter","Location","Species","Breed or type","Status","Requested","Transferred","Message"],...visible.map(item=>[item.transfer_completed_at?"Completed transfer":"Closed tag request",item.id,item.animal_name,item.shelter_name,[item.shelter_city,item.shelter_state].filter(Boolean).join(", "),item.species||"",item.breed_or_type||"",item.transfer_completed_at?"Transferred":item.placed_with_another_rescue?"Placed with another rescue":item.withdrawn_by_rescue?"Withdrawn by rescue":statusLabel(item.status),item.created_at,item.transfer_completed_at||"",item.message||""])];
   const csv=rows.map(row=>row.map(csvCell).join(",")).join("\r\n");const url=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}));const link=document.createElement("a");link.href=url;link.download=`pack-of-five-rescue-transfer-history-${new Date().toISOString().slice(0,10)}.csv`;document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
  }
  return <section style={{maxWidth:980}}>
@@ -30,19 +42,35 @@ export default function ShelterTagsPage(){
   {view==="history"?<div style={historyTools}><label htmlFor="transfer-history-search" style={searchLabel}>Search transfer history</label><input id="transfer-history-search" type="search" value={historySearch} onChange={event=>setHistorySearch(event.target.value)} placeholder="Animal, shelter, location, species, or breed" style={searchInput}/><div style={kindFilters}>{([['all','All history'],['transferred','Completed transfers'],['placed_elsewhere','Placed with another rescue'],['closed','Declined or closed']] as const).map(([key,text])=><button key={key} type="button" onClick={()=>setHistoryKind(key)} style={{...kindButton,...(historyKind===key?activeKind:{})}}>{text}</button>)}</div><div style={dateFilters}><label style={dateLabel}>From<input type="date" value={historyFrom} max={historyTo||undefined} onChange={event=>setHistoryFrom(event.target.value)} style={dateInput}/></label><label style={dateLabel}>Through<input type="date" value={historyTo} min={historyFrom||undefined} onChange={event=>setHistoryTo(event.target.value)} style={dateInput}/></label>{historyFrom||historyTo?<button type="button" onClick={()=>{setHistoryFrom("");setHistoryTo("")}} style={clearDates}>Clear dates</button>:null}</div><div style={historyFooter}><p style={resultCount}>Showing {visible.length} of {groups.history.length} historical records</p><button type="button" disabled={visible.length===0} onClick={exportHistory} style={{...exportButton,opacity:visible.length===0?.55:1}}>Export Matching History (CSV)</button></div></div>:null}
   {loading?<div style={emptyState}>Loading shelter tag requests…</div>:null}{error?<div role="alert" style={errorBox}>{error}</div>:null}
   {!loading&&!error&&visible.length===0?<div style={emptyState}><strong style={{display:"block",marginBottom:6}}>{view==="history"&&historySearch.trim()?"No historical records match that search.":`No ${view==="pending"?"pending tag requests":view==="approved"?"approved transfers":"tag history"} yet.`}</strong>{view==="pending"?"Tag requests submitted by your rescue will appear here while the shelter reviews them.":view==="approved"?"Shelter-approved tag requests will remain here until the transfer is completed.":historySearch.trim()?"Try the animal name, shelter name, city, species, or breed.":"Declined and closed requests will be retained here for your records."}</div>:null}
-  <div style={list}>{!loading?visible.map(request=><RequestCard key={request.id} request={request} working={workingId===request.id} onComplete={()=>completeTransfer(request.id)}/>):null}</div>
+  <div style={list}>{!loading?visible.map(request=><RequestCard key={request.id} request={request} working={workingId===request.id} onComplete={()=>completeTransfer(request.id)}
+    confirmingWithdrawal={withdrawId===request.id}
+    onWithdraw={()=>setWithdrawId(request.id)}
+    onCancelWithdrawal={()=>setWithdrawId("")}
+    onConfirmWithdrawal={()=>withdrawRequest(request.id)}/>):null}</div>
  </section>
 }
 function StatusCard({active,count,title,onClick}:{active:boolean;count:number;title:string;onClick:()=>void}){return <button type="button" onClick={onClick} style={{...statusCard,borderColor:active?C.coral:C.border,background:active?"#FFF5F2":C.white}}><span style={statusCount}>{count}</span><span style={statusTitle}>{title}</span></button>}
-function RequestCard({request:r,working,onComplete}:{request:TagRequest;working:boolean;onComplete:()=>void}){const publicProfileAvailable=r.public_share_enabled&&!r.outcome_status;const completed=Boolean(r.transfer_completed_at);const placedElsewhere=r.placed_with_another_rescue===true;return <article style={requestCard}><div style={requestHead}><div><h2 style={requestTitle}>{r.animal_name}</h2><p style={meta}>{[r.species,r.breed_or_type].filter(Boolean).join(" · ")||"Animal details pending"}</p></div><span style={badge}>{completed?"Transfer Completed":placedElsewhere?"Placed with Another Rescue":r.approval_withdrawn?"Approval withdrawn — back under review":statusLabel(r.status)}</span></div><p style={shelterName}>{r.shelter_name}</p><p style={meta}>{[r.shelter_city,r.shelter_state].filter(Boolean).join(", ")}</p><p style={meta}>Requested {new Date(r.created_at).toLocaleDateString()}</p>{completed?<p style={meta}>Transferred {new Date(r.transfer_completed_at!).toLocaleDateString()}</p>:null}{placedElsewhere?<p style={placementNotice}>The shelter completed this animal’s transfer with another rescue. Your request is retained here for your records.</p>:null}{r.message?<p style={message}>{r.message}</p>:null}<div style={actions}>{completed?<><a href={`/portal/shelter-tags/transfers/${encodeURIComponent(r.id)}`} style={primaryButton}>Open Transfer Record</a><a href={`/animals/${encodeURIComponent(r.animal_id)}`} style={secondaryButton}>Open Animal Record</a></>:null}{publicProfileAvailable?<a href={`/pet/${encodeURIComponent(r.animal_id)}?returnTo=${encodeURIComponent("/portal/shelter-tags")}`} style={secondaryButton}>View Shelter Listing</a>:!completed&&!placedElsewhere?<span style={unavailable}>The public shelter listing is no longer active.</span>:null}</div>{!completed&&r.status==="accepted"?<section aria-label="Pickup and transfer" style={placementNotice}>
+function RequestCard({request:r,working,onComplete,confirmingWithdrawal,onWithdraw,onCancelWithdrawal,onConfirmWithdrawal}:{
+ request:TagRequest;working:boolean;onComplete:()=>void;confirmingWithdrawal:boolean;
+ onWithdraw:()=>void;onCancelWithdrawal:()=>void;onConfirmWithdrawal:()=>void
+}){const publicProfileAvailable=r.public_share_enabled&&!r.outcome_status;const completed=Boolean(r.transfer_completed_at);const placedElsewhere=r.placed_with_another_rescue===true;return <article style={requestCard}><div style={requestHead}><div><h2 style={requestTitle}>{r.animal_name}</h2><p style={meta}>{[r.species,r.breed_or_type].filter(Boolean).join(" · ")||"Animal details pending"}</p></div><span style={badge}>{completed?"Transfer Completed":placedElsewhere?"Placed with Another Rescue":r.withdrawn_by_rescue?"Withdrawn by rescue":r.approval_withdrawn?"Approval withdrawn — back under review":statusLabel(r.status)}</span></div><p style={shelterName}>{r.shelter_name}</p><p style={meta}>{[r.shelter_city,r.shelter_state].filter(Boolean).join(", ")}</p><p style={meta}>Requested {new Date(r.created_at).toLocaleDateString()}</p>{completed?<p style={meta}>Transferred {new Date(r.transfer_completed_at!).toLocaleDateString()}</p>:null}{placedElsewhere?<p style={placementNotice}>The shelter completed this animal’s transfer with another rescue. Your request is retained here for your records.</p>:null}{r.message?<p style={message}>{r.message}</p>:null}<div style={actions}>{completed?<><a href={`/portal/shelter-tags/transfers/${encodeURIComponent(r.id)}`} style={primaryButton}>Open Transfer Record</a><a href={`/animals/${encodeURIComponent(r.animal_id)}`} style={secondaryButton}>Open Animal Record</a></>:null}{publicProfileAvailable?<a href={`/pet/${encodeURIComponent(r.animal_id)}?returnTo=${encodeURIComponent("/portal/shelter-tags")}`} style={secondaryButton}>View Shelter Listing</a>:!completed&&!placedElsewhere?<span style={unavailable}>The public shelter listing is no longer active.</span>:null}</div>{!completed&&r.status==="accepted"?<section aria-label="Pickup and transfer" style={placementNotice}>
   <h3 style={{margin:"0 0 8px"}}>Pickup and transfer</h3>
   <p style={meta}><strong>Proposed pickup:</strong> {r.availability || "Coordinate with the shelter"}</p>
   <p style={meta}><strong>Rescue contact:</strong> {r.contact_name || "Not recorded"}</p>
   {r.contact_email?<p style={meta}><a href={`mailto:${r.contact_email}`}>{r.contact_email}</a></p>:null}
   {r.contact_phone?<p style={meta}><a href={`tel:${r.contact_phone}`}>{r.contact_phone}</a></p>:null}
   <p style={transferHelp}>Confirm after the animal is physically in your rescue’s care. This moves the animal into Animals in Our Care and removes the public urgent listing.</p>
-  <button type="button" disabled={working} onClick={onComplete} style={confirmButton}>{working?"Completing Transfer…":"Confirm Animal Received"}</button>
-</section>:null}</article>}
+  <button type="button" disabled={working||confirmingWithdrawal} onClick={onComplete} style={confirmButton}>{working?"Completing Transfer…":"Confirm Animal Received"}</button>
+</section>:null}
+ {!completed&&(pendingStatuses.has(r.status)||approvedStatuses.has(r.status))?<div style={actions}>
+ {confirmingWithdrawal?<section aria-label="Confirm tag withdrawal" style={placementNotice}>
+  <p>Withdrawing ends this tag request. The shelter keeps custody, and you’ll need to submit a new request if plans change.</p>
+  <div style={actions}>
+   <button type="button" disabled={working} onClick={onCancelWithdrawal} style={secondaryButton}>Keep request</button>
+   <button type="button" disabled={working} onClick={onConfirmWithdrawal} style={confirmButton}>{working?"Withdrawing…":"Confirm withdrawal"}</button>
+  </div>
+ </section>:<button type="button" disabled={working} onClick={onWithdraw} style={secondaryButton}>Withdraw tag request</button>}
+ </div>:null}</article>}
 function statusLabel(status:string){return ({new:"Sent",reviewing:"Under Review",contacted:"Shelter Contacted Rescue",accepted:"Approved",declined:"Declined",closed:"Closed"} as Record<string,string>)[status]??status.replaceAll("_"," ")}
 function csvCell(value:string){const safe=/^[=+\-@]/.test(value)?`'${value}`:value;return `"${safe.replaceAll('"','""')}"`}
 function inDateRange(value:string|null,from:string,to:string){if(!from&&!to)return true;if(!value)return false;const day=value.slice(0,10);return(!from||day>=from)&&(!to||day<=to)}
