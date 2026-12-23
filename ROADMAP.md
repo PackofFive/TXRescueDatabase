@@ -120,7 +120,7 @@ The rescue tag form and shelter queue update is live through Cloudflare in GitHu
 
 Visitor offer email receipts and shelter decision updates are live in GitHub commit `52e7b61`. Cloudflare uses the verified Pack of Five sender. Resend delivered both Juniper test emails with the same private link, which showed Declined when opened signed out. Juniper was unpublished after testing.
 
-Shelter Express offers now separate rescue tags and help offers. Approved rescue tags display pickup timing and rescue contact with Confirm Animal Received. The public profile and urgent-list endpoints use fresh responses so approval and custody changes are reflected on the next view. The live approval-to-receipt check is pending. No Neon migration is required.
+Shelter Express offers now separate rescue tags and help offers. Approved rescue tags display pickup timing and rescue contact with Confirm Animal Received. The public profile and urgent-list endpoints use fresh responses so approval and custody changes are reflected on the next view. Cloudflare deployed commit `b8dd183` on December 22, 2026. One live Juniper test verified the rescue-tag queue, public transfer-pending notice, pickup timing and rescue contact, and Confirm Animal Received. Juniper appeared in Animals in Our Care and disappeared from the public urgent list. No Neon migration was required.
 
 ## Private tools on the shared directory
 
