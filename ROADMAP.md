@@ -142,7 +142,7 @@ Public urgent listings can be filtered by species and county alongside search, p
 
 Shelter Express can record structured help types alongside the public description. Urgent listing cards and profiles show those needs, and Help needed works with existing filters and shared URLs. Offer links preselect the corresponding visitor help type while rescue tag eligibility keeps its existing checks. Legacy descriptions remain usable. The migration ran in production Neon, and Cloudflare deployed commit `cd728e6` on December 23, 2026. One live Maple test verified that Transport filtered the list to Maple, persisted in the URL, and was preselected as Transportation when opening the offer form from the profile. The offer was left unsubmitted and Maple was unpublished.
 
-Review offers on an urgent animal card opens the Shelter Express queue scoped to that animal, including when it only has closed offers. The animal remains selected across status tabs, and help offers can be narrowed by help type. Staff can clear either filter independently. No Neon migration is required.
+Review offers on an urgent animal card opens the Shelter Express queue scoped to that animal, including when it only has closed offers. The animal remains selected across status tabs, and help offers can be narrowed by help type. Staff can clear either filter independently. Cloudflare deployed commit `8fa727f`. One live check opened Review offers from Maple’s card, retained Maple in Closed, and showed the existing offer under Foster care while Transport hid it. Both clear controls preserved the other filter. No listing or offer was changed. No Neon migration is required.
 
 ## Private tools on the shared directory
 
