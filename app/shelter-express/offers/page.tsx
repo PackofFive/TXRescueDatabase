@@ -80,14 +80,14 @@ export default function ShelterOffersPage() {
       if (!response.ok) throw new Error(data.error ?? "The offer could not be updated.");
       setOffers((rows) => rows.map((row) => row.id === id ? { ...row, status } : row));
       if (data.activity) setActivities((rows) => [data.activity, ...rows]);
-      if (withdrawalReason !== undefined) {
-        setWithdrawal(null);
-        setMessage("Approval withdrawn. The request is back under review.");
-        return;
-      }
+      const isTag = offers.find((offer) => offer.id === id)?.offer_type === "tag_request";
+      if (withdrawalReason !== undefined) setWithdrawal(null);
+      const savedMessage = withdrawalReason !== undefined
+        ? "Approval withdrawn. The request is back under review."
+        : isTag && status === "accepted" ? "Tag approved. The rescue can coordinate pickup and confirm receipt." : statusMessage(status);
       setMessage(data.emailSent === false
-        ? `${statusMessage(status)} The visitor email could not be sent.`
-        : statusMessage(status));
+        ? `${savedMessage} The ${isTag ? "rescue contact" : "visitor"} email could not be sent.`
+        : savedMessage);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The offer could not be updated.");
     } finally { setWorkingId(""); }

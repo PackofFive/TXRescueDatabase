@@ -8,13 +8,36 @@ const pendingStatuses=new Set(["new","reviewing","contacted"]),approvedStatuses=
 export default function ShelterTagsPage(){
  const [requests,setRequests]=useState<TagRequest[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(""),[workingId,setWorkingId]=useState("");
  const [withdrawId,setWithdrawId]=useState("");
+ const [linkedId,setLinkedId]=useState("");
  const [view,setView]=useState<"pending"|"approved"|"history">("pending");
  const [historySearch,setHistorySearch]=useState("");
  const [historyFrom,setHistoryFrom]=useState(""),[historyTo,setHistoryTo]=useState("");
  const [historyKind,setHistoryKind]=useState<"all"|"transferred"|"placed_elsewhere"|"closed">("all");
- useEffect(()=>{const requestedView=new URLSearchParams(window.location.search).get("view");if(requestedView==="pending"||requestedView==="approved"||requestedView==="history")setView(requestedView);fetch("/api/rescue/shelter-tags",{cache:"no-store"}).then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error??"Shelter tag requests could not be loaded.");setRequests(Array.isArray(data.requests)?data.requests:[])}).catch(reason=>setError(reason instanceof Error?reason.message:"Shelter tag requests could not be loaded.")).finally(()=>setLoading(false))},[]);
+ useEffect(()=>{
+  const params=new URLSearchParams(window.location.search);
+  const requestedView=params.get("view");
+  const requestedId=params.get("request");
+  if(requestedView==="pending"||requestedView==="approved"||requestedView==="history")setView(requestedView);
+  fetch("/api/rescue/shelter-tags",{cache:"no-store"}).then(async response=>{
+   if(response.status===401&&requestedId&&/^[0-9a-f-]{36}$/i.test(requestedId)){
+    const next=`/portal/shelter-tags?request=${requestedId}`;
+    window.location.replace(`/login?portal=organization&next=${encodeURIComponent(next)}`);
+    return;
+   }
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.error??"Shelter tag requests could not be loaded.");
+   const records:TagRequest[]=Array.isArray(data.requests)?data.requests:[];
+   setRequests(records);
+   if(requestedId){
+    const linked=records.find(record=>record.id===requestedId);
+    if(!linked){setError("This tag request is unavailable for the signed-in rescue.");return;}
+    setLinkedId(linked.id);
+    setView(linked.transfer_completed_at?"history":approvedStatuses.has(linked.status)?"approved":pendingStatuses.has(linked.status)?"pending":"history");
+   }
+  }).catch(reason=>setError(reason instanceof Error?reason.message:"Shelter tag requests could not be loaded.")).finally(()=>setLoading(false));
+ },[]);
  const groups=useMemo(()=>({pending:requests.filter(r=>!r.transfer_completed_at&&pendingStatuses.has(r.status)),approved:requests.filter(r=>!r.transfer_completed_at&&approvedStatuses.has(r.status)),history:requests.filter(r=>Boolean(r.transfer_completed_at)||(!pendingStatuses.has(r.status)&&!approvedStatuses.has(r.status)))}),[requests]);
- const visible=useMemo(()=>{const items=groups[view];if(view!=="history")return items;const query=historySearch.trim().toLowerCase();return items.filter(item=>(historyKind==="all"||(historyKind==="transferred"&&Boolean(item.transfer_completed_at))||(historyKind==="placed_elsewhere"&&item.placed_with_another_rescue)||(historyKind==="closed"&&!item.transfer_completed_at&&!item.placed_with_another_rescue))&&(!query||[item.animal_name,item.shelter_name,item.shelter_city,item.shelter_state,item.species,item.breed_or_type].some(value=>value?.toLowerCase().includes(query)))&&inDateRange(item.transfer_completed_at||item.updated_at||item.created_at,historyFrom,historyTo))},[groups,view,historySearch,historyFrom,historyTo,historyKind]);
+ const visible=useMemo(()=>{const items=linkedId?groups[view].filter(item=>item.id===linkedId):groups[view];if(view!=="history")return items;const query=historySearch.trim().toLowerCase();return items.filter(item=>(historyKind==="all"||(historyKind==="transferred"&&Boolean(item.transfer_completed_at))||(historyKind==="placed_elsewhere"&&item.placed_with_another_rescue)||(historyKind==="closed"&&!item.transfer_completed_at&&!item.placed_with_another_rescue))&&(!query||[item.animal_name,item.shelter_name,item.shelter_city,item.shelter_state,item.species,item.breed_or_type].some(value=>value?.toLowerCase().includes(query)))&&inDateRange(item.transfer_completed_at||item.updated_at||item.created_at,historyFrom,historyTo))},[groups,view,linkedId,historySearch,historyFrom,historyTo,historyKind]);
  async function completeTransfer(offerId:string){
   if(!window.confirm("Only confirm after the animal has physically transferred into your rescue's care. This creates a permanent custody record and removes the shelter's public urgent listing."))return;
   setWorkingId(offerId);setError("");
@@ -38,7 +61,8 @@ export default function ShelterTagsPage(){
  return <section style={{maxWidth:980}}>
   <p style={eyebrow}>SHELTER TAGS</p><div style={headingRow}><div><h1 style={heading}>Tag Requests &amp; Transfers</h1><p style={intro}>Track shelter animals your rescue has offered to tag without adding them to Animals in Our Care before approval and formal transfer.</p></div><a href="/urgent-animals" style={primaryButton}>Find Urgent Shelter Animals</a></div>
   <div style={notice}><strong>The shelter remains the source of record.</strong> Approval means the shelter intends to move forward; it does not itself transfer custody. Move the animal into Animals in Our Care only after the transfer is completed.</div>
-  <div style={statusGrid}><StatusCard active={view==="pending"} count={groups.pending.length} title="Pending Shelter Approval" onClick={()=>setView("pending")}/><StatusCard active={view==="approved"} count={groups.approved.length} title="Approved for Transfer" onClick={()=>setView("approved")}/><StatusCard active={view==="history"} count={groups.history.length} title="Transfer History" onClick={()=>setView("history")}/></div>
+  <div style={statusGrid}><StatusCard active={view==="pending"} count={groups.pending.length} title="Pending Shelter Approval" onClick={()=>{setLinkedId("");setView("pending")}}/><StatusCard active={view==="approved"} count={groups.approved.length} title="Approved for Transfer" onClick={()=>{setLinkedId("");setView("approved")}}/><StatusCard active={view==="history"} count={groups.history.length} title="Transfer History" onClick={()=>{setLinkedId("");setView("history")}}/></div>
+  {linkedId?<button type="button" style={secondaryButton} onClick={()=>setLinkedId("")}>Show all requests in this queue</button>:null}
   {view==="history"?<div style={historyTools}><label htmlFor="transfer-history-search" style={searchLabel}>Search transfer history</label><input id="transfer-history-search" type="search" value={historySearch} onChange={event=>setHistorySearch(event.target.value)} placeholder="Animal, shelter, location, species, or breed" style={searchInput}/><div style={kindFilters}>{([['all','All history'],['transferred','Completed transfers'],['placed_elsewhere','Placed with another rescue'],['closed','Declined or closed']] as const).map(([key,text])=><button key={key} type="button" onClick={()=>setHistoryKind(key)} style={{...kindButton,...(historyKind===key?activeKind:{})}}>{text}</button>)}</div><div style={dateFilters}><label style={dateLabel}>From<input type="date" value={historyFrom} max={historyTo||undefined} onChange={event=>setHistoryFrom(event.target.value)} style={dateInput}/></label><label style={dateLabel}>Through<input type="date" value={historyTo} min={historyFrom||undefined} onChange={event=>setHistoryTo(event.target.value)} style={dateInput}/></label>{historyFrom||historyTo?<button type="button" onClick={()=>{setHistoryFrom("");setHistoryTo("")}} style={clearDates}>Clear dates</button>:null}</div><div style={historyFooter}><p style={resultCount}>Showing {visible.length} of {groups.history.length} historical records</p><button type="button" disabled={visible.length===0} onClick={exportHistory} style={{...exportButton,opacity:visible.length===0?.55:1}}>Export Matching History (CSV)</button></div></div>:null}
   {loading?<div style={emptyState}>Loading shelter tag requests…</div>:null}{error?<div role="alert" style={errorBox}>{error}</div>:null}
   {!loading&&!error&&visible.length===0?<div style={emptyState}><strong style={{display:"block",marginBottom:6}}>{view==="history"&&historySearch.trim()?"No historical records match that search.":`No ${view==="pending"?"pending tag requests":view==="approved"?"approved transfers":"tag history"} yet.`}</strong>{view==="pending"?"Tag requests submitted by your rescue will appear here while the shelter reviews them.":view==="approved"?"Shelter-approved tag requests will remain here until the transfer is completed.":historySearch.trim()?"Try the animal name, shelter name, city, species, or breed.":"Declined and closed requests will be retained here for your records."}</div>:null}

@@ -3,6 +3,7 @@ import { AuthError, createVisitorOfferStatusToken, requireEffectiveOrg } from "@
 import { sql } from "@/lib/db";
 import { isShelterExpressOrganization } from "@/lib/organization-types";
 
+import { sendRescueTagDecisionEmail } from "@/lib/rescue-tag-email";
 import { sendVisitorOfferEmail } from "@/lib/visitor-offer-email";
 
 export const runtime = "edge";
@@ -200,7 +201,23 @@ export async function PATCH(request: NextRequest) {
     }
 
     let emailSent: boolean | null = null;
-    if (current.offer_type !== "tag_request" && (status === "accepted" || status === "declined" || status === "closed")) {
+    if (current.offer_type === "tag_request") {
+      const decision = status === "accepted" ? "approved" : status === "declined" ? "declined"
+        : current.status === "accepted" && status === "reviewing" ? "approval_withdrawn" : null;
+      if (decision) {
+        try {
+          emailSent = await sendRescueTagDecisionEmail({
+            to: current.contact_email,
+            animalName: current.animal_name,
+            origin: request.nextUrl.origin,
+            offerId,
+            decision,
+          });
+        } catch {
+          emailSent = false;
+        }
+      }
+    } else if (status === "accepted" || status === "declined" || status === "closed") {
       try {
         emailSent = await sendVisitorOfferEmail({
           to: current.contact_email,

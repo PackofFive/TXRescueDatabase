@@ -113,7 +113,8 @@ export default function LoginPage() {
   const searchParams =
     useSearchParams();
   const nextPath = searchParams.get("next") ?? "";
-  const pledgeReturn = nextPath === "/pledges" || /^\/pet\/[0-9a-f-]{36}\/pledge$/i.test(nextPath)
+  const returnPath = nextPath === "/pledges" || /^\/pet\/[0-9a-f-]{36}\/pledge$/i.test(nextPath)
+    || /^\/portal\/shelter-tags\?request=[0-9a-f-]{36}$/i.test(nextPath)
     ? nextPath
     : null;
 
@@ -203,8 +204,8 @@ export default function LoginPage() {
 
           setSignedInUser(user);
 
-          if (pledgeReturn) {
-            window.location.href = pledgeReturn;
+          if (returnPath) {
+            window.location.href = returnPath;
             return;
           }
           routeSignedInUser(
@@ -222,7 +223,7 @@ export default function LoginPage() {
       );
   }, [
     requestedPortal,
-    pledgeReturn,
+    returnPath,
   ]);
 
   async function handleLogin(
@@ -294,8 +295,8 @@ export default function LoginPage() {
 
       setSignedInUser(user);
 
-      if (pledgeReturn) {
-        window.location.href = pledgeReturn;
+      if (returnPath) {
+        window.location.href = returnPath;
         return;
       }
       routeSignedInUser(
