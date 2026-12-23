@@ -233,6 +233,9 @@ export default function ShelterOffersPage() {
           <a href={`mailto:${offer.contact_email}?subject=${encodeURIComponent(`Your offer to help ${offer.animal_name}`)}`} style={primary}>Email {offer.contact_name}</a>
           {offer.contact_phone ? <a href={`tel:${offer.contact_phone}`} style={secondary}>Call {offer.contact_phone}</a> : null}
           {!offer.transfer_completed_at?<a href={`/shelter-express/animals/${offer.animal_id}`} style={secondary}>View urgent animal</a>:null}
+          {!isTag && !offer.transfer_completed_at && !offer.listing_resolved && !offer.placed_with_another_rescue ? (
+            <a href={`/shelter-express/animals/${offer.animal_id}#urgent-help-needed`} style={secondary}>Review help needed</a>
+          ) : null}
         </div>
         {offer.transfer_completed_at?<div style={completedTransfer}><strong>Custody transferred to {offer.receiving_organization_name||"the receiving rescue"}.</strong><span>Confirmed {new Date(offer.transfer_completed_at).toLocaleString()}{offer.transfer_confirmed_by_email?` by ${offer.transfer_confirmed_by_email}`:""}.</span><span>This permanent record is now read-only. The receiving rescue manages the animal&apos;s current record.</span></div>:offer.listing_resolved?<div style={completedTransfer}>The offer closed when the listing was resolved. This record remains in Closed.</div>:offer.withdrawn_by_rescue?<div style={completedTransfer}>The rescue withdrew this tag request. This record remains in Closed.</div>:offer.placed_with_another_rescue?<div style={completedTransfer}><strong>This request closed when the animal transferred to another rescue.</strong><span>The request remains available as a permanent private record and cannot be reopened.</span></div>:<div style={workflow}>
           <div><strong style={{ color: C.navy }}>Review status</strong><div style={workflowHelp}>{helpForStatus(offer.status)}</div></div>

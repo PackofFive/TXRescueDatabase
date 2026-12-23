@@ -146,6 +146,8 @@ Review offers on an urgent animal card opens the Shelter Express queue scoped to
 
 New offers and rescue tag requests on published urgent shelter listings notify one approved Shelter Express owner or administrator. The email includes the animal, offer type, and an authorized link to the exact offer. Submitter details stay in the shelter queue, and a notification failure leaves the offer saved. Cloudflare deployed commit `fc2b0e4`. One live Maple transport offer produced one delivered Test Shelter notification. Its exact link opened only that offer in Needs action using the existing shelter session, and the email omitted the test submitter details. Maple was unpublished afterward. No Neon migration is required.
 
+Shelter staff can open Review help needed from a help offer, clear a confirmed need, and save the listing. Public help filters use the remaining needs. The original offer and its history remain in the shelter queue. No Neon migration is required.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.
