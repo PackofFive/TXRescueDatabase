@@ -1,6 +1,8 @@
 "use client";
 import {useEffect,useState} from "react";
 import {isPublishedUrgentDeadlinePassed} from "@/lib/urgent-deadline";
+import { awaitingShelterTransferPath, isAwaitingShelterTransfer, isShelterPickupFollowUpDue, shelterPickupFollowUpPath, type ShelterPickupOffer } from "@/lib/shelter-tag-pickup";
+
 type Queue={key:string;title:string;description:string;count:number;href:string;urgent?:boolean};
 type RecentTransfer={id:string;animal_name:string;transfer_completed_at:string;receiving_organization_name:string|null;transfer_confirmed_by_email:string|null};
 const C={navy:"#1E3A5F",coral:"#E85C56",red:"#B93A2E",muted:"#4A5D75",border:"#DCE4EC",mint:"#DCF0E8",peach:"#FBE3DA"};
@@ -11,14 +13,18 @@ export default function ShelterExpressDashboard(){
   fetch("/api/shelter-express/offers",{cache:"no-store"}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error);return d.offers??[]}),
   fetch("/api/fosters/updates",{cache:"no-store"}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error);return d.updates??[]}),
   fetch("/api/shelter-express/partners",{cache:"no-store"}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error);return d.partners??[]}),
- ]).then(([animals,offers,reports,partners])=>{const urgent=animals.filter((a:{urgency:string|null})=>["urgent","critical"].includes(a.urgency??""));const now=Date.now();const today=new Date(now).toISOString().slice(0,10);setQueues([
+ ]).then(([animals,offers,reports,partners])=>{const urgent=animals.filter((a:{urgency:string|null})=>["urgent","critical"].includes(a.urgency??""));const now=Date.now();const today=new Date(now).toISOString().slice(0,10);
+ const pendingTransfers=(offers as ShelterPickupOffer[]).filter(isAwaitingShelterTransfer);
+ const followUpCount=pendingTransfers.filter(offer=>isShelterPickupFollowUpDue(offer,now)).length;
+ setQueues([
   {key:"deadlines-passed",title:"Deadlines passed",description:"Review published listings and update the deadline or resolve the listing.",count:animals.filter((animal:Parameters<typeof isPublishedUrgentDeadlinePassed>[0])=>isPublishedUrgentDeadlinePassed(animal,now)).length,href:"/shelter-express/animals?filter=deadlines-passed",urgent:true},
   {key:"unpublished",title:"Urgent animals not public yet",description:"Finish or publish these urgent listings so rescue partners can see them.",count:urgent.filter((a:{public_share_enabled:boolean})=>!a.public_share_enabled).length,href:"/shelter-express/animals?filter=unpublished",urgent:true},
  {key:"offers",title:"Rescue and tag offers",description:"Review new or ongoing offers connected to urgent animals.",count:offers.filter((o:{status:string})=>["new","reviewing","contacted"].includes(o.status)).length,href:"/shelter-express/offers",urgent:true},
-  {key:"awaiting-transfer",title:"Approved tags awaiting transfer",description:"These rescues were approved but have not yet confirmed physical receipt of the animal.",count:offers.filter((o:{status:string;offer_type:string;transfer_completed_at:string|null})=>o.offer_type==="tag_request"&&o.status==="accepted"&&!o.transfer_completed_at).length,href:"/shelter-express/offers?kind=tag_request&view=accepted",urgent:true},
+  {key:"awaiting-transfer",title:"Approved tags awaiting transfer",description:"These rescues were approved but have not yet confirmed physical receipt of the animal.",count:pendingTransfers.length,href:awaitingShelterTransferPath,urgent:true},
+  {key:"pickup-follow-up",title:"Pickups waiting 48 hours or more",description:"Follow up with the rescue about the pickup plan.",count:followUpCount,href:shelterPickupFollowUpPath,urgent:followUpCount>0},
   {key:"reports",title:"Volunteer reports",description:"Review new updates submitted for animals connected to your shelter.",count:reports.filter((r:{status:string})=>r.status==="submitted").length,href:"/shelter-express/reports"},
   {key:"reviews",title:"Partner reviews due",description:"Revisit private rescue-partner notes and relationship status.",count:partners.filter((p:{next_review_at:string|null})=>p.next_review_at&&p.next_review_at.slice(0,10)<=today).length,href:"/shelter-express/partners?review=due"},
- ].filter(q=>q.count>0));setRecentTransfers((offers as RecentTransfer[]).filter(offer=>Boolean(offer.transfer_completed_at)).sort((a,b)=>new Date(b.transfer_completed_at).getTime()-new Date(a.transfer_completed_at).getTime()).slice(0,5));}).catch(reason=>setError(reason instanceof Error?reason.message:"The dashboard could not be loaded.")).finally(()=>setLoading(false));},[]);
+ ].filter(q=>q.count>0||(q.key==="pickup-follow-up"&&pendingTransfers.length>0)));setRecentTransfers((offers as RecentTransfer[]).filter(offer=>Boolean(offer.transfer_completed_at)).sort((a,b)=>new Date(b.transfer_completed_at).getTime()-new Date(a.transfer_completed_at).getTime()).slice(0,5));}).catch(reason=>setError(reason instanceof Error?reason.message:"The dashboard could not be loaded.")).finally(()=>setLoading(false));},[]);
  return <div><p style={eyebrow}>Shelter Express</p><h1 style={title}>Dashboard</h1><p style={intro}>A quick view of work that needs your shelter&apos;s attention.</p>
  {loading?<div style={notice}>Checking your work queues…</div>:null}{error?<div role="alert" style={{...notice,background:C.peach,color:C.red}}>{error}</div>:null}
  {!loading&&!error&&queues.length===0?<section style={caughtUp}><div style={check}>✓</div><div><h2 style={caughtTitle}>You&apos;re all caught up</h2><p style={caughtText}>There are no urgent deadlines to review, listings waiting to publish, active offers, approved tags waiting for transfer, new volunteer reports, or partner reviews due.</p></div></section>:null}

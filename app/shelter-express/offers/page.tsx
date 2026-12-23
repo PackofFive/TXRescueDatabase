@@ -3,13 +3,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { isUrgentHelpType, urgentHelpTypes, type UrgentHelpType } from "@/lib/urgent-help";
 
-type Offer = {
-  id: string; animal_id: string; animal_name: string; offer_type: string;
+import { compareShelterTagApprovals, isAwaitingShelterTransfer, isShelterPickupFollowUpDue, type ShelterPickupOffer } from "@/lib/shelter-tag-pickup";
+
+type Offer = ShelterPickupOffer & {
+  id: string; animal_id: string; animal_name: string;
   contact_name: string; contact_email: string; contact_phone: string | null;
   city: string | null; postal_code: string | null; availability: string | null;
   household_info: string | null; message: string | null;
-  status: string; urgency: string | null; created_at: string; updated_at: string | null;
-  internal_notes: string; transfer_completed_at: string | null;
+  urgency: string | null; created_at: string; updated_at: string | null;
+  internal_notes: string;
   placed_with_another_rescue: boolean;
   withdrawn_by_rescue: boolean;
   listing_resolved: boolean;
@@ -33,6 +35,7 @@ export default function ShelterOffersPage() {
   const [helpType, setHelpType] = useState<UrgentHelpType | "">("");
   const [kind, setKind] = useState<OfferKind>("all");
   const [filter, setFilter] = useState<Filter>("needs_action");
+  const [waitingOnly, setWaitingOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [withdrawal, setWithdrawal] = useState<{ id: string; reason: string } | null>(null);
   const [workingId, setWorkingId] = useState("");
@@ -46,6 +49,9 @@ export default function ShelterOffersPage() {
     const requestedKind = params.get("kind");
     setAnimalId(params.get("animalId") ?? "");
     const requestedHelp = params.get("help");
+    if (!requestedOffer && !requestedHelp && requestedKind === "tag_request" && requestedView === "accepted") {
+      setWaitingOnly(params.get("pickup") === "48h");
+    }
     if (isUrgentHelpType(requestedHelp)) {
       setHelpType(requestedHelp);
       setKind("help");
@@ -93,7 +99,7 @@ export default function ShelterOffersPage() {
     && (kind === "all" || (kind === "tag_request") === (offer.offer_type === "tag_request"))
   ), [linkedOfferId, animalId, helpType, kind, offers]);
 
-  function updateFilterUrl(key: "animalId" | "help" | "view" | "offerId" | "kind", value: string) {
+  function updateFilterUrl(key: "animalId" | "help" | "view" | "offerId" | "kind" | "pickup", value: string) {
     const url = new URL(window.location.href);
     if (value) url.searchParams.set(key, value);
     else url.searchParams.delete(key);
@@ -110,7 +116,13 @@ export default function ShelterOffersPage() {
     }
   }
 
+  function selectWaitingOnly(selected: boolean) {
+    setWaitingOnly(selected);
+    updateFilterUrl("pickup", selected ? "48h" : "");
+  }
+
   function selectView(value: Filter) {
+    if (value !== "accepted" && waitingOnly) selectWaitingOnly(false);
     setFilter(value);
     updateFilterUrl("view", value === "needs_action" ? "" : value);
   }
@@ -123,7 +135,15 @@ export default function ShelterOffersPage() {
     closed: matchingOffers.filter((offer) => closedStatuses.has(offer.status)),
   }), [matchingOffers]);
 
-  const visibleOffers = queues[filter];
+  const awaitingTransferView = kind === "tag_request" && filter === "accepted";
+  const now = Date.now();
+  const followUpCount = awaitingTransferView
+    ? queues.accepted.filter((offer) => isShelterPickupFollowUpDue(offer, now)).length : 0;
+  const visibleOffers = awaitingTransferView
+    ? queues.accepted
+        .filter((offer) => !waitingOnly || isShelterPickupFollowUpDue(offer, now))
+        .sort(compareShelterTagApprovals)
+    : queues[filter];
 
   async function update(id: string, status: string, withdrawalReason?: string) {
     if (["declined", "closed"].includes(status)) {
@@ -138,7 +158,12 @@ export default function ShelterOffersPage() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "The offer could not be updated.");
-      setOffers((rows) => rows.map((row) => row.id === id ? { ...row, status } : row));
+      setOffers((rows) => rows.map((row) => row.id === id ? {
+        ...row,
+        status,
+        approved_at: row.offer_type === "tag_request" && status === "accepted"
+          ? data.activity?.created_at ?? row.approved_at : row.approved_at,
+      } : row));
       if (data.activity) setActivities((rows) => [data.activity, ...rows]);
       const isTag = offers.find((offer) => offer.id === id)?.offer_type === "tag_request";
       if (withdrawalReason !== undefined) setWithdrawal(null);
@@ -182,6 +207,7 @@ export default function ShelterOffersPage() {
           setKind(key);
           updateFilterUrl("kind", key === "all" ? "" : key);
           if (key === "tag_request") selectHelpType("");
+          else if (waitingOnly) selectWaitingOnly(false);
           if (key === "help" && filter === "transferred") selectView("needs_action");
         }} style={{ ...filterButton, ...(kind === key ? activeFilterButton : {}) }}>{label}</button>
       )}
@@ -221,9 +247,14 @@ export default function ShelterOffersPage() {
       )}
     </section>
 
+    {awaitingTransferView ? <section aria-label="Pickup follow-up" style={filterPanel}>
+      <button type="button" aria-pressed={waitingOnly} onClick={() => selectWaitingOnly(!waitingOnly)}
+        style={{ ...filterButton, ...(waitingOnly ? activeFilterButton : {}) }}>Waiting 48 hours or more ({followUpCount})</button>
+    </section> : null}
+
     {loading ? <div style={notice}>Loading offers…</div> : null}
     {!loading && offers.length === 0 ? <div style={{ ...notice, background: C.mint }}><strong>No offers have been submitted yet.</strong><div style={{ marginTop: 5 }}>New help offers will appear here and stay connected to the animal listing.</div></div> : null}
-    {!loading && offers.length > 0 && visibleOffers.length === 0 ? <div style={{ ...notice, background: C.mint }}><strong>You&apos;re all caught up.</strong><div style={{ marginTop: 5 }}>There are no offers in this queue.</div></div> : null}
+    {!loading && offers.length > 0 && visibleOffers.length === 0 ? <div style={{ ...notice, background: C.mint }}><strong>You&apos;re all caught up.</strong><div style={{ marginTop: 5 }}>{waitingOnly ? "No approved tags have been waiting 48 hours or more." : "There are no offers in this queue."}</div></div> : null}
 
     <div style={{ display: "grid", gap: 14 }}>{visibleOffers.map((offer) => {
       const isTag = offer.offer_type === "tag_request";
@@ -233,7 +264,7 @@ export default function ShelterOffersPage() {
 
       return <article key={offer.id} style={card}>
         <div style={cardHeader}><div><div style={offerType}>{labelFor(offer.offer_type)}</div><h2 style={animalName}>{offer.animal_name}</h2>{isTag && rescueName ? <p style={submitted}><strong>Requesting rescue:</strong> {rescueName}</p> : null}<p style={submitted}>Submitted {new Date(offer.created_at).toLocaleDateString()}</p>{offer.transfer_completed_at?<p style={submitted}>Transfer completed {new Date(offer.transfer_completed_at).toLocaleString()}</p>:null}</div><span style={{ ...badge, background: offer.status === "accepted" ? C.mint : C.pink }}>{offer.transfer_completed_at?"Transferred":offer.listing_resolved?"Listing resolved":offer.withdrawn_by_rescue?"Withdrawn by rescue":offer.placed_with_another_rescue?(isTag?"Placed with Another Rescue":"Closed after transfer"):offer.status==="accepted"&&offer.offer_type==="tag_request"?"Awaiting Rescue Confirmation":labelFor(offer.status)}</span></div>
-        <div style={detailsGrid}><Detail label={isTag ? "Rescue contact" : "From"} value={offer.contact_name}/><Detail label="Location" value={[offer.city, offer.postal_code].filter(Boolean).join(" · ") || "Not provided"}/><Detail label={isTag ? "Proposed pickup timing" : "Availability"} value={offer.availability || "Not provided"}/><Detail label="Animal priority" value={offer.urgency ? labelFor(offer.urgency) : "Not marked"}/></div>
+        <div style={detailsGrid}><Detail label={isTag ? "Rescue contact" : "From"} value={offer.contact_name}/><Detail label="Location" value={[offer.city, offer.postal_code].filter(Boolean).join(" · ") || "Not provided"}/><Detail label={isTag ? "Proposed pickup timing" : "Availability"} value={offer.availability || "Not provided"}/>{isAwaitingShelterTransfer(offer) ? <Detail label="Approved at" value={offer.approved_at ? new Date(offer.approved_at).toLocaleString() : "Not recorded"}/> : null}<Detail label="Animal priority" value={offer.urgency ? labelFor(offer.urgency) : "Not marked"}/></div>
         {background ? <DetailPanel label={isTag ? "Additional rescue information" : "Household or relevant experience"} value={background}/> : null}
         {offer.message ? <DetailPanel label="Message" value={offer.message}/> : null}
         <div style={actions}>

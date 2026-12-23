@@ -329,7 +329,12 @@ export async function GET(
     const pendingTransferRows = await sql`
       select
         offer.id as offer_id,
-        offer.updated_at as approved_at,
+        (
+          select max(activity.created_at)
+          from shelter_offer_activity activity
+          where activity.offer_id = offer.id and activity.org_id = offer.source_org_id
+            and activity.action = 'status_changed' and activity.new_status = 'accepted'
+        ) as approved_at,
         receiving_org.id as receiving_organization_id,
         receiving_org.name as receiving_organization_name
       from animal_help_offers offer

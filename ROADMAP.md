@@ -156,6 +156,8 @@ When a rescue confirms receipt, Shelter Express emails one eligible owner or adm
 
 When custody transfers, Shelter Express closes outstanding visitor help offers and retains their history and contact details with the original shelter. The visitor receives one closure email with the same private status link, which shows Closed after transfer to a rescue. Cloudflare deployed commit `1a0b862`, and the migration ran on production Neon. A live synthetic Birch transfer moved one Transport offer to Closed. Resend delivered one visitor closure email whose original private status link showed Closed after transfer to a rescue. Local PostgreSQL checks confirmed one Transport closure email under concurrent and repeated confirmation, matching private status, and original-shelter retention of legacy offers.
 
+Shelter Express shows the recorded approval time alongside contact and proposed pickup timing. Awaiting transfer sorts approved tags oldest first, and the dashboard links to the same Waiting 48 hours or more filter. This is a follow-up cue. Approval and custody change through the existing actions. Local checks covered the exact 48-hour cutoff, oldest-first sorting, missing approval times, and exclusion of non-tag and completed offers. No Neon migration is required.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.

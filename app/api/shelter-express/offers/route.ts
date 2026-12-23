@@ -25,6 +25,12 @@ export async function GET() {
         offer.contact_email, offer.contact_phone, offer.city, offer.postal_code,
         offer.availability, offer.household_info, offer.message, offer.status,
         offer.created_at, offer.updated_at, offer.internal_notes, offer.transfer_completed_at,
+        case when offer.offer_type = 'tag_request' then (
+          select max(activity.created_at)
+          from shelter_offer_activity activity
+          where activity.offer_id = offer.id and activity.org_id = ${orgId}::uuid
+            and activity.action = 'status_changed' and activity.new_status = 'accepted'
+        ) end as approved_at,
         exists (
           select 1 from shelter_offer_activity activity
           where activity.offer_id = offer.id and activity.action = 'status_changed'
