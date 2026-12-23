@@ -82,6 +82,7 @@ export async function GET(
         a.urgency,
         a.placement,
         a.public_share_enabled,
+        a.urgent_deadline_at,
         a.external_listing_url,
         a.outcome_status,
         a.outcome_date,

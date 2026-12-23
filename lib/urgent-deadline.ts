@@ -19,3 +19,15 @@ export function deadlineSortValue(value: string | null | undefined): number {
   const time = value ? Date.parse(value) : NaN;
   return Number.isFinite(time) ? time : Infinity;
 }
+
+export function isPublishedUrgentDeadlinePassed(animal: {
+  urgency: string | null;
+  public_share_enabled: boolean;
+  outcome_status: string | null;
+  urgent_deadline_at?: string | null;
+}, now: number): boolean {
+  return (animal.urgency === "urgent" || animal.urgency === "critical")
+    && animal.public_share_enabled
+    && !animal.outcome_status
+    && deadlineSortValue(animal.urgent_deadline_at) <= now;
+}
