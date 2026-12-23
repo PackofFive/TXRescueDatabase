@@ -43,11 +43,14 @@ export default function ShelterOffersPage() {
     const params = new URLSearchParams(window.location.search);
     const requestedView = params.get("view");
     const requestedOffer = params.get("offerId");
+    const requestedKind = params.get("kind");
     setAnimalId(params.get("animalId") ?? "");
     const requestedHelp = params.get("help");
     if (isUrgentHelpType(requestedHelp)) {
       setHelpType(requestedHelp);
       setKind("help");
+    } else if (requestedKind === "tag_request" || requestedKind === "help") {
+      setKind(requestedKind);
     }
     if (["needs_action", "all", "accepted", "transferred", "closed"].includes(requestedView ?? "")) {
       setFilter(requestedView as Filter);
@@ -90,7 +93,7 @@ export default function ShelterOffersPage() {
     && (kind === "all" || (kind === "tag_request") === (offer.offer_type === "tag_request"))
   ), [linkedOfferId, animalId, helpType, kind, offers]);
 
-  function updateFilterUrl(key: "animalId" | "help" | "view" | "offerId", value: string) {
+  function updateFilterUrl(key: "animalId" | "help" | "view" | "offerId" | "kind", value: string) {
     const url = new URL(window.location.href);
     if (value) url.searchParams.set(key, value);
     else url.searchParams.delete(key);
@@ -101,7 +104,10 @@ export default function ShelterOffersPage() {
     const selected = isUrgentHelpType(value) ? value : "";
     setHelpType(selected);
     updateFilterUrl("help", selected);
-    if (selected) setKind("help");
+    if (selected) {
+      setKind("help");
+      updateFilterUrl("kind", "help");
+    }
   }
 
   function selectView(value: Filter) {
@@ -174,6 +180,7 @@ export default function ShelterOffersPage() {
       {([["all", "All offer types"], ["tag_request", "Rescue tags"], ["help", "Help offers"]] as const).map(([key, label]) =>
         <button key={key} type="button" aria-pressed={kind === key} onClick={() => {
           setKind(key);
+          updateFilterUrl("kind", key === "all" ? "" : key);
           if (key === "tag_request") selectHelpType("");
           if (key === "help" && filter === "transferred") selectView("needs_action");
         }} style={{ ...filterButton, ...(kind === key ? activeFilterButton : {}) }}>{label}</button>

@@ -148,6 +148,8 @@ New offers and rescue tag requests on published urgent shelter listings notify o
 
 Shelter staff can open Review help needed from a help offer, clear a confirmed need, and save the listing. Public help filters use the remaining needs. The original offer and its history remain in the shelter queue. Cloudflare deployed commit `3c0636b`. One live test opened the help editor from Maple’s existing Transport offer, removed Transport, and verified Maple disappeared from the Transport filter, remained under Foster care, and still had its original offer in Needs action. Maple was unpublished and no longer appeared in the public list. No Neon migration is required.
 
+The Shelter Express dashboard opens the rescue-tag-only Awaiting transfer queue. On a listing with an approved tag, View approved tag opens the exact request with its rescue contact and proposed pickup timing. The receiving rescue confirms physical receipt to complete the custody transfer. No Neon migration is required.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.
