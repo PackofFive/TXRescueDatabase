@@ -473,6 +473,11 @@ export default function PublicAnimalPage() {
               )}
             </div>
           )}
+          {!adopted && !animal.tag_pending && isShelterExpressOrganization(animal.organization.type) && !canRequestRescueTag && (
+            <p style={{ marginTop: 12, fontSize: 14 }}>
+              Only approved rescues signed in to Rescue Manager can request a tag.
+            </p>
+          )}
         </div>
       </div>
 

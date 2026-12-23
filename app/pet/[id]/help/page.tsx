@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
+import { isShelterExpressOrganization } from "@/lib/organization-types";
 
 type Animal = {
   id: string;
@@ -32,14 +33,15 @@ export default function OfferHelpPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [statusUrl, setStatusUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
   const [accountChecked, setAccountChecked] = useState(false);
   const requestedType = searchParams.get("type");
   const initialType = requestedType === "foster" ? requestedType : "";
   const [offerType, setOfferType] = useState(initialType);
-  const shelterTypes = new Set(["Shelter", "Municipal Shelter", "Private Shelter", "Animal Control"]);
-  const canRequestRescueTag = Boolean(account?.availablePortals?.includes("organization") && animal?.organization?.type && shelterTypes.has(animal.organization.type) && !animal.tag_pending);
+  const shelterAnimal = isShelterExpressOrganization(animal?.organization.type);
+  const canRequestRescueTag = Boolean(account?.availablePortals?.includes("organization") && shelterAnimal && !animal?.tag_pending);
 
   useEffect(() => {
     if (!animalId) return;
@@ -107,6 +109,11 @@ export default function OfferHelpPage() {
       setError(data.error || "Your offer could not be submitted. Please try again.");
       return;
     }
+    if (typeof data.statusToken === "string") {
+      const url = new URL("/offer-status", window.location.origin);
+      url.hash = data.statusToken;
+      setStatusUrl(url.toString());
+    }
     setSubmitted(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -128,6 +135,15 @@ export default function OfferHelpPage() {
           <p style={eyebrow}>{tagWasSubmitted ? "Tag request sent" : "Offer sent"}</p>
           <h1 style={title}>{tagWasSubmitted ? `Your rescue tag request for ${name} was sent.` : `Thank you for offering to help ${name}.`}</h1>
           <p style={body}>{animal.organization.name} received your contact information and offer. Submitting an offer does not confirm placement or transfer custody; the organization will contact you about next steps.</p>
+          {statusUrl && (
+            <div style={label}>
+              <a href={statusUrl} style={primaryLink}>Check your offer status</a>
+              <label style={label}>Save this private link to check later
+                <input value={statusUrl} type="text" readOnly style={input} onFocus={(event) => event.currentTarget.select()} />
+              </label>
+              <span style={fieldHelp}>Anyone with this link can see the offer status. Keep it private.</span>
+            </div>
+          )}
           <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
             {tagWasSubmitted ? <a href="/portal/shelter-tags" style={primaryLink}>View Request in Shelter Tags</a> : null}
             <a href={`/pet/${encodeURIComponent(animalId)}`} style={tagWasSubmitted ? link : primaryLink}>Return to {name}&apos;s profile</a>
@@ -152,7 +168,7 @@ export default function OfferHelpPage() {
         <label style={label}>How can you help? *
           <select name="offerType" required value={offerType} onChange={(event) => setOfferType(event.target.value)} style={input}>
             <option value="" disabled>Select one…</option>
-            <option value="rescue_interest">Rescue placement interest</option>
+            <option value="rescue_interest">General rescue placement inquiry</option>
             {canRequestRescueTag ? <option value="tag_request">Rescue tag request</option> : null}
             <option value="foster">Foster care</option>
             <option value="transport">Transportation</option>
@@ -161,6 +177,11 @@ export default function OfferHelpPage() {
             <option value="other">Other help</option>
           </select>
         </label>
+        {shelterAnimal && !isTagRequest && (
+          <p style={{ ...fieldHelp, margin: 0 }}>
+            Only approved rescues signed in to Rescue Manager can request a tag. Visitors can offer foster care, transport, or other help.
+          </p>
+        )}
 
         {["rescue_interest", "tag_request"].includes(offerType) ? (
           <label style={label}>Rescue organization name *

@@ -61,6 +61,32 @@ async function getHmacKey(): Promise<CryptoKey> {
   return cachedHmacKey;
 }
 
+function offerStatusMessage(offerId: string) {
+  return new TextEncoder().encode(`visitor-offer-status:v1:${offerId}`);
+}
+
+export async function createVisitorOfferStatusToken(offerId: string): Promise<string> {
+  const signature = await crypto.subtle.sign("HMAC", await getHmacKey(), offerStatusMessage(offerId));
+  return `${offerId}.${encodeBase64Url(new Uint8Array(signature))}`;
+}
+
+export async function verifyVisitorOfferStatusToken(token: unknown): Promise<string | null> {
+  if (typeof token !== "string") return null;
+  const parts = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([A-Za-z0-9_-]{43})$/.exec(token);
+  if (!parts) return null;
+  const [, offerId, signature] = parts;
+  const decoded = decodeBase64Url(signature);
+  if (encodeBase64Url(decoded) !== signature) return null;
+
+  const valid = await crypto.subtle.verify(
+    "HMAC",
+    await getHmacKey(),
+    decoded.slice().buffer as ArrayBuffer,
+    offerStatusMessage(offerId)
+  );
+  return valid ? offerId : null;
+}
+
 async function createSessionToken(user: SessionUser): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const header = encodeBase64Url(JSON.stringify({ alg: "HS256", typ: "JWT" }));

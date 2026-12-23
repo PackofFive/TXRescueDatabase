@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/db";
-import { AuthError, requireUser } from "@/lib/auth";
-import { isShelterExpressOrganization } from "@/lib/organization-types";
+import { AuthError, createVisitorOfferStatusToken, requireOrgAccess, requireUser } from "@/lib/auth";
+import { isRescueManagerOrganization, isShelterExpressOrganization } from "@/lib/organization-types";
 
 export const runtime = "edge";
 
@@ -29,9 +29,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         limit 1
       `;
       const organization = organizationRows[0];
-      if (!organization || isShelterExpressOrganization(organization.org_type)) {
+      if (!organization || !isRescueManagerOrganization(organization.org_type)) {
         throw new AuthError("Only an approved Rescue Manager organization can request a rescue tag.", 403);
       }
+      await requireOrgAccess(user.orgId);
       verifiedOrganizationName = String(organization.name);
       requestingOrgId = user.orgId;
       requestingUserId = user.id;
@@ -80,18 +81,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }
     }
 
+    const offerId = crypto.randomUUID();
+    const statusToken = offerType === "tag_request" ? null : await createVisitorOfferStatusToken(offerId);
     const rows = await sql`
       insert into animal_help_offers
-        (animal_id, offer_type, contact_name, contact_email, contact_phone, city, postal_code, availability, household_info, message, requesting_org_id, requesting_user_id, source_org_id)
+        (id, animal_id, offer_type, contact_name, contact_email, contact_phone, city, postal_code, availability, household_info, message, requesting_org_id, requesting_user_id, source_org_id)
       values
-        (${animalId}, ${offerType}, ${contactName.trim()}, ${contactEmail.trim()}, ${contactPhone.trim()},
+        (${offerId}::uuid, ${animalId}, ${offerType}, ${contactName.trim()}, ${contactEmail.trim()}, ${contactPhone.trim()},
          ${city || null}, ${postalCode || null}, ${availability || null},
          ${["rescue_interest", "tag_request"].includes(offerType) ? `Rescue organization: ${verifiedOrganizationName ?? organizationName.trim()}${householdInfo?.trim() ? `\n\n${householdInfo.trim()}` : ""}` : householdInfo || null},
          ${message || null}, ${requestingOrgId}::uuid, ${requestingUserId}::uuid,
          ${offerType === "tag_request" ? available[0].current_org_id : null}::uuid)
       returning id, status, created_at
     `;
-    return NextResponse.json({ offer: rows[0] }, { status: 201 });
+    return NextResponse.json({ offer: rows[0], statusToken }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
