@@ -122,6 +122,8 @@ Visitor offer email receipts and shelter decision updates are live in GitHub com
 
 Shelter Express offers now separate rescue tags and help offers. Approved rescue tags display pickup timing and rescue contact with Confirm Animal Received. The public profile and urgent-list endpoints use fresh responses so approval and custody changes are reflected on the next view. Cloudflare deployed commit `b8dd183` on December 22, 2026. One live Juniper test verified the rescue-tag queue, public transfer-pending notice, pickup timing and rescue contact, and Confirm Animal Received. Juniper appeared in Animals in Our Care and disappeared from the public urgent list. No Neon migration was required.
 
+Tag approval withdrawal asks for confirmation and allows an optional reason in private shelter activity. Rescue Manager displays Approval withdrawn and removes the receipt action while the request is back under review. Published listings reopen for eligible rescue tags once approval is withdrawn. No migration is required.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.

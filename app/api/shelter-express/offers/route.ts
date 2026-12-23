@@ -81,6 +81,9 @@ export async function PATCH(request: NextRequest) {
     const status = typeof body?.status === "string" ? body.status : "";
     const action = body?.action === "save_note" ? "save_note" : "change_status";
     const note = typeof body?.note === "string" ? body.note.trim() : "";
+    if (note.length > 1000 && body?.action === "withdraw_approval") {
+      return NextResponse.json({ error: "Keep the withdrawal reason to 1,000 characters." }, { status: 400 });
+    }
     if (!offerId) {
       return NextResponse.json({ error: "Choose a valid offer." }, { status: 400 });
     }
@@ -155,6 +158,11 @@ export async function PATCH(request: NextRequest) {
     }
 
     const current = currentRows[0];
+    const withdrawing = body?.action === "withdraw_approval";
+    if (withdrawing && (current.offer_type !== "tag_request" || current.status !== "accepted" || status !== "reviewing")) {
+      return NextResponse.json({ error: "Only a tag awaiting transfer can have its approval withdrawn." }, { status: 409 });
+    }
+    const privateReason = withdrawing ? note || null : null;
     if (current.status === status) return NextResponse.json({ offer: { id: offerId, status } });
 
     const [updated] = await sql`
@@ -164,8 +172,8 @@ export async function PATCH(request: NextRequest) {
         returning id, status, internal_notes, updated_at
       ), recorded as (
         insert into shelter_offer_activity
-          (offer_id, org_id, actor_user_id, action, previous_status, new_status)
-        select id, ${orgId}::uuid, ${session.id}::uuid, 'status_changed', ${current.status}, status
+          (offer_id, org_id, actor_user_id, action, previous_status, new_status, note)
+        select id, ${orgId}::uuid, ${session.id}::uuid, 'status_changed', ${current.status}, status, ${privateReason}
         from changed
         returning id, offer_id, action, previous_status, new_status, note, created_at
       )

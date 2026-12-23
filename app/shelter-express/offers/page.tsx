@@ -28,6 +28,7 @@ export default function ShelterOffersPage() {
   const [kind, setKind] = useState<OfferKind>("all");
   const [filter, setFilter] = useState<Filter>("needs_action");
   const [loading, setLoading] = useState(true);
+  const [withdrawal, setWithdrawal] = useState<{ id: string; reason: string } | null>(null);
   const [workingId, setWorkingId] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -63,7 +64,7 @@ export default function ShelterOffersPage() {
 
   const visibleOffers = queues[filter];
 
-  async function update(id: string, status: string) {
+  async function update(id: string, status: string, withdrawalReason?: string) {
     if (["declined", "closed"].includes(status)) {
       const action = status === "declined" ? "decline this offer" : "close this offer";
       if (!window.confirm(`Are you sure you want to ${action}? The record will remain in history.`)) return;
@@ -72,12 +73,17 @@ export default function ShelterOffersPage() {
     try {
       const response = await fetch("/api/shelter-express/offers", {
         method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ offerId: id, status }),
+        body: JSON.stringify({ offerId: id, status, ...(withdrawalReason === undefined ? {} : { action: "withdraw_approval", note: withdrawalReason }) }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "The offer could not be updated.");
       setOffers((rows) => rows.map((row) => row.id === id ? { ...row, status } : row));
       if (data.activity) setActivities((rows) => [data.activity, ...rows]);
+      if (withdrawalReason !== undefined) {
+        setWithdrawal(null);
+        setMessage("Approval withdrawn. The request is back under review.");
+        return;
+      }
       setMessage(data.emailSent === false
         ? `${statusMessage(status)} The visitor email could not be sent.`
         : statusMessage(status));
@@ -152,10 +158,23 @@ export default function ShelterOffersPage() {
             {actionStatuses.has(offer.status) ? <ActionButton label={isTag ? "Approve tag" : "Move forward"} onClick={() => void update(offer.id, "accepted")} disabled={workingId === offer.id} primary/> : null}
             {actionStatuses.has(offer.status) ? <ActionButton label="Decline" onClick={() => void update(offer.id, "declined")} disabled={workingId === offer.id} danger/> : null}
             {offer.status === "accepted" && offer.offer_type !== "tag_request" ? <ActionButton label="Close completed offer" onClick={() => void update(offer.id, "closed")} disabled={workingId === offer.id}/> : null}
-            {offer.status === "accepted" && offer.offer_type === "tag_request" ? <ActionButton label="Withdraw approval" onClick={() => void update(offer.id, "reviewing")} disabled={workingId === offer.id} danger/> : null}
+            {offer.status === "accepted" && offer.offer_type === "tag_request" ? <ActionButton label="Withdraw approval" onClick={() => setWithdrawal({ id: offer.id, reason: "" })} disabled={workingId === offer.id || withdrawal?.id === offer.id} danger/> : null}
             {closedStatuses.has(offer.status) ? <ActionButton label="Reopen review" onClick={() => void update(offer.id, "reviewing")} disabled={workingId === offer.id}/> : null}
           </div>
         </div>}
+        {withdrawal?.id === offer.id ? <form style={privateBody} onSubmit={(event) => {
+          event.preventDefault();
+          void update(offer.id, "reviewing", withdrawal.reason);
+        }}>
+          <p>This returns the request to review and lets other eligible rescues request a tag while the listing is public.</p>
+          <label style={noteLabel}>Private withdrawal reason (optional)
+            <textarea style={noteInput} maxLength={1000} rows={3} value={withdrawal.reason} onChange={(event) => setWithdrawal({ id: offer.id, reason: event.target.value })}/>
+          </label>
+          <div style={actions}>
+            <button type="button" style={secondary} disabled={Boolean(workingId)} onClick={() => setWithdrawal(null)}>Cancel withdrawal</button>
+            <button type="submit" style={primary} disabled={Boolean(workingId)}>Confirm withdrawal</button>
+          </div>
+        </form> : null}
         <details style={privateSection}>
           <summary style={privateSummary}>Private shelter notes &amp; activity ({activities.filter((entry) => entry.offer_id === offer.id).length})</summary>
           <div style={privateBody}>

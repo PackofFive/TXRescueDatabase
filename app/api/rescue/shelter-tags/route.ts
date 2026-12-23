@@ -15,6 +15,13 @@ export async function GET() {
     }
     const requests = await sql`
       select offer.id, offer.animal_id, offer.status, offer.created_at, offer.updated_at, offer.message,
+        offer.status = 'reviewing' and coalesce((
+          select activity.previous_status = 'accepted' and activity.new_status = 'reviewing'
+          from shelter_offer_activity activity
+          where activity.offer_id = offer.id and activity.action = 'status_changed'
+          order by activity.created_at desc, activity.id desc
+          limit 1
+        ), false) as approval_withdrawn,
         offer.transfer_completed_at, offer.availability, offer.contact_name, offer.contact_email, offer.contact_phone,
         transfer.id as transfer_id,
         transfer.animal_snapshot as transfer_animal_snapshot,
