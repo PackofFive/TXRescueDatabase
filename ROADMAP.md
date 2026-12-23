@@ -126,7 +126,7 @@ Tag approval withdrawal asks for confirmation and allows an optional reason in p
 
 Rescues can withdraw a pending or approved tag before receipt. The request stays in both organizations’ history as Withdrawn by rescue. If approved, withdrawal removes the receipt action and reopens the public listing for eligible tag requests without changing custody. Cloudflare deployed commit `04c9fd3` on December 22, 2026. One live Maple test reused the existing request and confirmed the receipt action disappeared, the shelter saw Withdrawn by rescue in Closed, and an eligible rescue could reopen the tag request form. Maple was unpublished after the check. No Neon migration is required.
 
-Shelter decisions email the rescue contact when a tag is approved, declined, or approval is withdrawn. Emails open the exact request in Shelter Tags and explain the next step without including shelter notes. Decisions remain recorded if email fails, and repeating the same decision does not send a duplicate. No Neon migration is required.
+Shelter decisions email the rescue contact when a tag is approved, declined, or approval is withdrawn. Emails open the exact request in Shelter Tags and explain the next step without including shelter notes. Decisions remain recorded if email fails, and repeating the same decision does not send a duplicate. Cloudflare deployed commit `1ea8032` on December 22, 2026. Resend delivered one approval email for synthetic Maple. Its exact link opened only Maple’s request in Approved for Transfer with the proposed pickup window and receipt action. Test Shelter then withdrew approval, Resend delivered the withdrawal email, and Maple was unpublished. No Neon migration is required.
 
 ## Private tools on the shared directory
 
