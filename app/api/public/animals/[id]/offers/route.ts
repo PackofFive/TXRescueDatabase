@@ -47,7 +47,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         coalesce(nullif(animal.name, ''), nullif(animal.temporary_name, ''), 'the animal') as animal_name
       from animals animal
       join organizations organization on organization.id = animal.current_org_id
-      where animal.id=${animalId} and animal.public_share_enabled=true
+      where animal.id=${animalId} and animal.public_share_enabled=true and animal.outcome_status is null
       limit 1
     `;
     if (!available[0]) return NextResponse.json({ error: "Animal profile is not available." }, { status: 404 });

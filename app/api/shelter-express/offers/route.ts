@@ -28,6 +28,11 @@ export async function GET() {
         exists (
           select 1 from shelter_offer_activity activity
           where activity.offer_id = offer.id and activity.action = 'status_changed'
+            and activity.new_status = 'closed' and activity.note = 'Listing resolved'
+        ) as listing_resolved,
+        exists (
+          select 1 from shelter_offer_activity activity
+          where activity.offer_id = offer.id and activity.action = 'status_changed'
             and activity.new_status = 'closed' and activity.note = 'Withdrawn by rescue'
         ) as withdrawn_by_rescue,
         exists (
@@ -107,6 +112,11 @@ export async function PATCH(request: NextRequest) {
         exists (
           select 1 from shelter_offer_activity activity
           where activity.offer_id = offer.id and activity.action = 'status_changed'
+            and activity.new_status = 'closed' and activity.note = 'Listing resolved'
+        ) as listing_resolved,
+        exists (
+          select 1 from shelter_offer_activity activity
+          where activity.offer_id = offer.id and activity.action = 'status_changed'
             and activity.new_status = 'closed' and activity.note = 'Withdrawn by rescue'
         ) as withdrawn_by_rescue,
         exists (
@@ -123,6 +133,9 @@ export async function PATCH(request: NextRequest) {
     if (!currentRows[0]) return NextResponse.json({ error: "Offer not found." }, { status: 404 });
     if (currentRows[0].transfer_completed_at) {
       return NextResponse.json({ error: "Completed transfer records are read-only." }, { status: 409 });
+    }
+    if (action === "change_status" && currentRows[0].listing_resolved) {
+      return NextResponse.json({ error: "This offer closed when the listing was resolved. A new offer is needed." }, { status: 409 });
     }
     if (action === "change_status" && currentRows[0].withdrawn_by_rescue) {
       return NextResponse.json({ error: "The rescue withdrew this request. A new tag request is needed." }, { status: 409 });

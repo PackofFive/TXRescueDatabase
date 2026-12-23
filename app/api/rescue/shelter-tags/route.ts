@@ -25,6 +25,11 @@ export async function GET() {
         exists (
           select 1 from shelter_offer_activity activity
           where activity.offer_id = offer.id and activity.action = 'status_changed'
+            and activity.new_status = 'closed' and activity.note = 'Listing resolved'
+        ) as listing_resolved,
+        exists (
+          select 1 from shelter_offer_activity activity
+          where activity.offer_id = offer.id and activity.action = 'status_changed'
             and activity.new_status = 'closed' and activity.note = 'Withdrawn by rescue'
         ) as withdrawn_by_rescue,
         offer.transfer_completed_at, offer.availability, offer.contact_name, offer.contact_email, offer.contact_phone,

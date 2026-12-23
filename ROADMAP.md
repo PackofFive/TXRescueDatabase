@@ -128,6 +128,8 @@ Rescues can withdraw a pending or approved tag before receipt. The request stays
 
 Shelter decisions email the rescue contact when a tag is approved, declined, or approval is withdrawn. Emails open the exact request in Shelter Tags and explain the next step without including shelter notes. Decisions remain recorded if email fails, and repeating the same decision does not send a duplicate. Cloudflare deployed commit `1ea8032` on December 22, 2026. Resend delivered one approval email for synthetic Maple. Its exact link opened only Maple’s request in Approved for Transfer with the proposed pickup window and receipt action. Test Shelter then withdrew approval, Resend delivered the withdrawal email, and Maple was unpublished. No Neon migration is required.
 
+Shelter Express shows open request counts before resolving an urgent listing. Closeout removes the public listing, preserves open tags and help offers in history as Listing resolved, and leaves them closed on private reopen. Private visitor status links show the resolution without exposing notes. No Neon migration is required.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.

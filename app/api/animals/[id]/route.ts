@@ -68,9 +68,7 @@ export async function GET(
       id: animalId,
     } = await params;
 
-    await requireAnimalAccess(
-      animalId
-    );
+    const { orgId } = await requireAnimalAccess(animalId);
 
     const animalRows =
       await sql`
@@ -357,6 +355,16 @@ export async function GET(
           )
       `;
 
+    const [closeoutCounts] = await sql`
+      select count(*) filter (where offer_type = 'tag_request')::int as tags,
+        count(*) filter (where offer_type <> 'tag_request')::int as help
+      from animal_help_offers
+      where animal_id = ${animalId}::uuid
+        and coalesce(source_org_id, ${orgId}::uuid) = ${orgId}::uuid
+        and status in ('new', 'reviewing', 'contacted', 'accepted')
+        and transfer_completed_at is null
+    `;
+
     /* -----------------------------------------------------
        OPEN REMINDER COUNT
     ----------------------------------------------------- */
@@ -388,6 +396,8 @@ export async function GET(
         pending_transfer:
           pendingTransferRows[0] ??
           null,
+
+        closeout_offer_counts: closeoutCounts,
 
         open_help_offers:
           Number(

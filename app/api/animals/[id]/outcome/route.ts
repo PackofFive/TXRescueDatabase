@@ -4,6 +4,7 @@ import {
 } from "next/server";
 
 import { sql } from "@/lib/db";
+import { isShelterExpressOrganization } from "@/lib/organization-types";
 
 import {
   requireEffectiveOrg,
@@ -282,6 +283,14 @@ export async function POST(
       );
     }
 
+    const closeUrgentListing = body.closeUrgentListing === true;
+    if (closeUrgentListing) {
+      const [organization] = await sql`select org_type from organizations where id = ${orgId}::uuid`;
+      if (!isShelterExpressOrganization(organization?.org_type)) {
+        return NextResponse.json({ error: "Shelter Express access is required." }, { status: 403 });
+      }
+    }
+
     const outcomeType =
       normalizeOutcomeType(
         body.outcomeType
@@ -382,6 +391,36 @@ export async function POST(
 
     const rows =
       await sql`
+        with active_offers as materialized (
+          select id, status, offer_type
+          from animal_help_offers
+          where ${closeUrgentListing}::boolean and animal_id = ${animalId}::uuid
+            and status in ('new', 'reviewing', 'contacted', 'accepted')
+            and transfer_completed_at is null
+            and coalesce(source_org_id, ${orgId}::uuid) = ${orgId}::uuid
+          order by id
+          for update
+        ), resolved_animal as (
+          update animals
+          set outcome_status = ${outcomeType}, outcome_date = ${outcomeDate}::date,
+            public_share_enabled = case when ${closeUrgentListing}::boolean then false else public_share_enabled end,
+            show_on_success_wall = case when ${closeUrgentListing}::boolean then false else show_on_success_wall end,
+            public_outcome_message = case when ${closeUrgentListing}::boolean then ${notes}::text else public_outcome_message end,
+            updated_at = now()
+          where id = ${animalId}::uuid and current_org_id = ${orgId}::uuid
+            and not exists (select 1 from active_offers where offer_type = 'tag_request' and status = 'accepted')
+          returning id
+        ), closed_offers as (
+          update animal_help_offers offer set status = 'closed', updated_at = now()
+          from active_offers, resolved_animal
+          where offer.id = active_offers.id and offer.animal_id = resolved_animal.id
+          returning offer.id, active_offers.status as previous_status
+        ), recorded as (
+          insert into shelter_offer_activity
+            (offer_id, org_id, actor_user_id, action, previous_status, new_status, note)
+          select id, ${orgId}::uuid, ${session.id}::uuid, 'status_changed', previous_status, 'closed', 'Listing resolved'
+          from closed_offers
+        )
         insert into animal_outcomes (
           animal_id,
           org_id,
@@ -395,18 +434,9 @@ export async function POST(
           recorded_by
         )
 
-        values (
-          ${animalId},
-          ${orgId},
-          ${outcomeType},
-          ${outcomeDate}::date,
-          ${destinationName},
-          ${destinationContact},
-          ${destinationOrgId},
-          ${reason},
-          ${notes},
-          ${session.id}
-        )
+        select id, ${orgId}, ${outcomeType}, ${outcomeDate}::date, ${destinationName},
+          ${destinationContact}, ${destinationOrgId}, ${reason}, ${notes}, ${session.id}
+        from resolved_animal
 
         on conflict (
           animal_id
@@ -468,34 +498,12 @@ export async function POST(
           updated_at
       `;
 
-    /* =====================================================
-       KEEP ANIMALS TABLE IN SYNC
-
-       Existing dashboard / public-profile code already reads
-       animals.outcome_status and animals.outcome_date.
-    ===================================================== */
-
-    await sql`
-      update animals
-
-      set
-        outcome_status =
-          ${outcomeType},
-
-        outcome_date =
-          ${outcomeDate}::date,
-
-        updated_at =
-          now()
-
-      where
-        id =
-          ${animalId}
-
-        and
-        current_org_id =
-          ${orgId}
-    `;
+    if (!rows[0]) {
+      return NextResponse.json(
+        { error: "The listing changed while you were closing it. Refresh and withdraw any approved tag before closing." },
+        { status: 409 }
+      );
+    }
 
     /* =====================================================
        TIMELINE EVENT
