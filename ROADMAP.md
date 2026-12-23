@@ -112,6 +112,12 @@ Portal access follow-up deployed through Cloudflare in GitHub commit `8958e52`. 
 
 Portal navigation follow-up deployed through Cloudflare in GitHub commit `e35dd37`. The live sign-in link Choose another portal jumped to the homepage portal section and brought all five choices into that section. TypeScript passed. No Neon migration was required.
 
+## Urgent listing walkthrough
+
+Live test with synthetic Maple. A signed-out visitor found the public listing and submitted a foster offer. Test Shelter declined it and verified it in Closed. Test Page - Pack Of Five requested a rescue tag, which appeared in Pending Shelter Approval. Test Shelter used Move forward and verified Awaiting transfer. The rescue saw Approved for Transfer and the separate Confirm Animal Received action. The shelter withdrew the approval, declined the test request, and unpublished Maple. No custody transfer occurred.
+
+The rescue tag form now asks for a rescue contact and proposed pickup timing. The shelter queue identifies the requesting rescue and labels the decision Approve tag. The existing offer fields store contact and timing. TypeScript passed. Production verification is pending. No Neon migration is required. A private visitor offer status link remains a follow-up.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.
@@ -168,7 +174,7 @@ County filtering and Clear search text are live through Cloudflare in GitHub com
 
 Linked location filters and Remove location filters are live through Cloudflare in GitHub commit `5956714`. Central Texas narrowed County from 61 choices to six, and Travis narrowed City from seven choices to Austin. Changing parents cleared incompatible selections. The shared URL from the manual copy field restored City and the other filters. The City chip cleared only City, and the full reset restored all 583 listings. Remove location filters recovered 81 Dallas matches while keeping the Dog filter. TypeScript passed. No Neon migration was required.
 
-The directory keeps search visible on narrow screens and puts the dropdowns and verification checkbox behind Filters, with an active-filter count. Chips, Clear search and filters, and Copy search link stay with the results. Desktop controls stay visible. TypeScript passed locally. Deployment and live verification are pending. No Neon migration is required.
+Responsive directory filters are live through Cloudflare in GitHub commit `e739fe8`. At 390 px, a shared search restored Filters (4) with the panel closed and search, chips, clear, and copy accessible. Tab reached Filters, Enter opened it, and Space closed it. Removing the City chip updated the count to three, Copy search link reported success, and clearing reset the search and count. At 1280 px, the filters stayed visible, City was editable, and the clear and copy actions were visible. TypeScript passed. No Neon migration was required.
 
 The public directory uses one organization catalog. Shelter Express stores its private partner reviews separately in the same database. The first directory integration is live: expanding a saved partner's public listing while signed in to the owning shelter displays its private status, notes, and review date. Editing remains in Rescue Partners. The private lookup is scoped to an active, authorized membership and the viewing shelter's own record. Synthetic database checks passed for two shelters, unauthorized staff, a rescue account, and signed-out access. No migration is required. GitHub commit `400dac9` passed the Cloudflare Pages deployment check on December 21, 2026. Test Shelter saw its existing private note on the expanded Test Page - Pack Of Five listing. The signed-in test rescue and a signed-out private browser could see the public listing and received no shelter note from the private endpoint. The saved note was unchanged.
 

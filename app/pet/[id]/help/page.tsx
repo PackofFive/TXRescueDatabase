@@ -118,6 +118,7 @@ export default function OfferHelpPage() {
   }
 
   const name = animal.name || "this animal";
+  const isTagRequest = offerType === "tag_request";
 
   if (submitted) {
     const tagWasSubmitted = offerType === "tag_request";
@@ -141,8 +142,10 @@ export default function OfferHelpPage() {
     <main style={page}>
       <a href={`/pet/${encodeURIComponent(animalId)}`} style={link}>← Back to {name}&apos;s profile</a>
       <p style={{ ...eyebrow, marginTop: 24 }}>{offerType === "tag_request" ? "Rescue tag request" : "Offer foster care or help"}</p>
-      <h1 style={title}>How can you help {name}?</h1>
-      <p style={body}>Send your offer directly to {animal.organization.name}. They will review it and contact you if it may be a good fit.</p>
+      <h1 style={title}>{isTagRequest ? `Request a rescue tag for ${name}` : `How can you help ${name}?`}</h1>
+      <p style={body}>{isTagRequest
+        ? `Share your rescue contact and proposed pickup timing with ${animal.organization.name} so they can review your request.`
+        : `Send your offer directly to ${animal.organization.name}. They will review it and contact you if it may be a good fit.`}</p>
       {animal.tag_pending?<div style={{padding:16,background:COLORS.mint,border:`1px solid ${COLORS.border}`,color:COLORS.navy,lineHeight:1.5}}><strong>Rescue tag approved.</strong> This animal is awaiting transfer to another rescue. Foster, transport, medical, donation, and other help may still be offered.</div>:null}
 
       <form onSubmit={submit} style={panel}>
@@ -167,20 +170,27 @@ export default function OfferHelpPage() {
         ) : null}
 
         <div style={columns}>
-          <label style={label}>Your name *<input name="contactName" required autoComplete="name" style={input} /></label>
-          <label style={label}>Email *<input name="contactEmail" type="email" required autoComplete="email" style={input} /></label>
+          <label style={label}>{isTagRequest ? "Rescue contact name" : "Your name"} *<input name="contactName" required autoComplete="name" style={input} /></label>
+          <label style={label}>{isTagRequest ? "Rescue contact email" : "Email"} *<input name="contactEmail" type="email" required autoComplete="email" style={input} /></label>
         </div>
         <div style={columns}>
-          <label style={label}>Phone *<input name="contactPhone" type="tel" required autoComplete="tel" style={input} /></label>
+          <label style={label}>{isTagRequest ? "Rescue contact phone" : "Phone"} *<input name="contactPhone" type="tel" required autoComplete="tel" style={input} /></label>
           <label style={label}>City<input name="city" autoComplete="address-level2" style={input} /></label>
         </div>
         <label style={label}>ZIP code<input name="postalCode" inputMode="numeric" autoComplete="postal-code" style={input} /></label>
-        <label style={label}>When are you available?<textarea name="availability" rows={3} style={input} placeholder="Include dates, times, or how soon you can help." /></label>
-        <label style={label}>Household or relevant experience<textarea name="householdInfo" rows={3} style={input} placeholder="Optional details that may help the organization review your offer." /></label>
+        <label style={label}>
+          {isTagRequest ? "Proposed pickup timing" : "When are you available?"}
+          <textarea name="availability" rows={3} style={input} placeholder={isTagRequest ? "Share your earliest pickup date or time window, if known." : "Include dates, times, or how soon you can help."} />
+        </label>
+        {!isTagRequest && (
+          <label style={label}>Household or relevant experience<textarea name="householdInfo" rows={3} style={input} placeholder="Optional details that may help the organization review your offer." /></label>
+        )}
         <label style={label}>Message<textarea name="message" rows={4} style={input} placeholder={`Anything else ${animal.organization.name} should know?`} /></label>
 
         <div style={{ padding: 16, background: COLORS.pink, color: COLORS.navy, lineHeight: 1.5 }}>
-          Your information is sent privately to {animal.organization.name}. An offer is not an approval, reservation, rescue tag, or transfer of custody.
+          {isTagRequest
+            ? `Your request goes privately to ${animal.organization.name}. The shelter must approve it. Custody changes after the rescue receives the animal and confirms the transfer.`
+            : `Your information is sent privately to ${animal.organization.name}. An offer is not an approval, reservation, rescue tag, or transfer of custody.`}
         </div>
         {error ? <p role="alert" style={{ margin: 0, color: "#B63A2B", fontWeight: 700 }}>{error}</p> : null}
         <button type="submit" disabled={submitting} style={button}>{submitting ? "Sending…" : offerType === "tag_request" ? "Send Rescue Tag Request" : "Send Offer to Help"}</button>

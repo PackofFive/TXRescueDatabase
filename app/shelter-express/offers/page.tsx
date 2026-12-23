@@ -10,6 +10,7 @@ type Offer = {
   status: string; urgency: string | null; created_at: string; updated_at: string | null;
   internal_notes: string; transfer_completed_at: string | null;
   placed_with_another_rescue: boolean;
+  requesting_organization_name: string | null;
   receiving_organization_name: string | null; transfer_confirmed_by_email: string | null;
 };
 type Activity = { id: string; offer_id: string; action: string; previous_status: string | null; new_status: string | null; note: string | null; created_at: string; actor_email: string };
@@ -116,11 +117,16 @@ export default function ShelterOffersPage() {
     {!loading && offers.length === 0 ? <div style={{ ...notice, background: C.mint }}><strong>No offers have been submitted yet.</strong><div style={{ marginTop: 5 }}>New help offers will appear here and stay connected to the animal listing.</div></div> : null}
     {!loading && offers.length > 0 && visibleOffers.length === 0 ? <div style={{ ...notice, background: C.mint }}><strong>You&apos;re all caught up.</strong><div style={{ marginTop: 5 }}>There are no offers in this queue.</div></div> : null}
 
-    <div style={{ display: "grid", gap: 14 }}>{visibleOffers.map((offer) =>
-      <article key={offer.id} style={card}>
-        <div style={cardHeader}><div><div style={offerType}>{labelFor(offer.offer_type)}</div><h2 style={animalName}>{offer.animal_name}</h2><p style={submitted}>Submitted {new Date(offer.created_at).toLocaleDateString()}</p>{offer.transfer_completed_at?<p style={submitted}>Transfer completed {new Date(offer.transfer_completed_at).toLocaleString()}</p>:null}</div><span style={{ ...badge, background: offer.status === "accepted" ? C.mint : C.pink }}>{offer.transfer_completed_at?"Transferred":offer.placed_with_another_rescue?"Placed with Another Rescue":offer.status==="accepted"&&offer.offer_type==="tag_request"?"Awaiting Rescue Confirmation":labelFor(offer.status)}</span></div>
-        <div style={detailsGrid}><Detail label="From" value={offer.contact_name}/><Detail label="Location" value={[offer.city, offer.postal_code].filter(Boolean).join(" · ") || "Not provided"}/><Detail label="Availability" value={offer.availability || "Not provided"}/><Detail label="Animal priority" value={offer.urgency ? labelFor(offer.urgency) : "Not marked"}/></div>
-        {offer.household_info ? <DetailPanel label="Household or relevant experience" value={offer.household_info}/> : null}
+    <div style={{ display: "grid", gap: 14 }}>{visibleOffers.map((offer) => {
+      const isTag = offer.offer_type === "tag_request";
+      const legacyRescue = isTag ? offer.household_info?.match(/^Rescue organization: ([^\n]+)(?:\n\n|$)/) : null;
+      const rescueName = offer.requesting_organization_name || legacyRescue?.[1]?.trim();
+      const background = legacyRescue ? offer.household_info?.slice(legacyRescue[0].length).trim() : offer.household_info;
+
+      return <article key={offer.id} style={card}>
+        <div style={cardHeader}><div><div style={offerType}>{labelFor(offer.offer_type)}</div><h2 style={animalName}>{offer.animal_name}</h2>{isTag && rescueName ? <p style={submitted}><strong>Requesting rescue:</strong> {rescueName}</p> : null}<p style={submitted}>Submitted {new Date(offer.created_at).toLocaleDateString()}</p>{offer.transfer_completed_at?<p style={submitted}>Transfer completed {new Date(offer.transfer_completed_at).toLocaleString()}</p>:null}</div><span style={{ ...badge, background: offer.status === "accepted" ? C.mint : C.pink }}>{offer.transfer_completed_at?"Transferred":offer.placed_with_another_rescue?"Placed with Another Rescue":offer.status==="accepted"&&offer.offer_type==="tag_request"?"Awaiting Rescue Confirmation":labelFor(offer.status)}</span></div>
+        <div style={detailsGrid}><Detail label={isTag ? "Rescue contact" : "From"} value={offer.contact_name}/><Detail label="Location" value={[offer.city, offer.postal_code].filter(Boolean).join(" · ") || "Not provided"}/><Detail label={isTag ? "Proposed pickup timing" : "Availability"} value={offer.availability || "Not provided"}/><Detail label="Animal priority" value={offer.urgency ? labelFor(offer.urgency) : "Not marked"}/></div>
+        {background ? <DetailPanel label={isTag ? "Additional rescue information" : "Household or relevant experience"} value={background}/> : null}
         {offer.message ? <DetailPanel label="Message" value={offer.message}/> : null}
         <div style={actions}>
           <a href={`mailto:${offer.contact_email}?subject=${encodeURIComponent(`Your offer to help ${offer.animal_name}`)}`} style={primary}>Email {offer.contact_name}</a>
@@ -132,7 +138,7 @@ export default function ShelterOffersPage() {
           <div style={workflowActions}>
             {offer.status === "new" ? <ActionButton label="Start review" onClick={() => void update(offer.id, "reviewing")} disabled={workingId === offer.id}/> : null}
             {["new", "reviewing"].includes(offer.status) ? <ActionButton label="Mark contacted" onClick={() => void update(offer.id, "contacted")} disabled={workingId === offer.id}/> : null}
-            {actionStatuses.has(offer.status) ? <ActionButton label="Move forward" onClick={() => void update(offer.id, "accepted")} disabled={workingId === offer.id} primary/> : null}
+            {actionStatuses.has(offer.status) ? <ActionButton label={isTag ? "Approve tag" : "Move forward"} onClick={() => void update(offer.id, "accepted")} disabled={workingId === offer.id} primary/> : null}
             {actionStatuses.has(offer.status) ? <ActionButton label="Decline" onClick={() => void update(offer.id, "declined")} disabled={workingId === offer.id} danger/> : null}
             {offer.status === "accepted" && offer.offer_type !== "tag_request" ? <ActionButton label="Close completed offer" onClick={() => void update(offer.id, "closed")} disabled={workingId === offer.id}/> : null}
             {offer.status === "accepted" && offer.offer_type === "tag_request" ? <ActionButton label="Withdraw approval" onClick={() => void update(offer.id, "reviewing")} disabled={workingId === offer.id} danger/> : null}
@@ -152,8 +158,8 @@ export default function ShelterOffersPage() {
             </div>
           </div>
         </details>
-      </article>
-    )}</div>
+      </article>;
+    })}</div>
   </div>;
 }
 

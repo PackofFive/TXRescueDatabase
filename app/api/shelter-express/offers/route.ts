@@ -27,6 +27,7 @@ export async function GET() {
           where closure.offer_id = offer.id
             and closure.action = 'auto_closed_after_transfer'
         ) as placed_with_another_rescue,
+        requesting_org.name as requesting_organization_name,
         coalesce(transfer.to_organization_name, receiving_org.name) as receiving_organization_name,
         transfer.animal_snapshot as transfer_animal_snapshot,
         transfer.snapshot_captured_at,
@@ -43,6 +44,7 @@ export async function GET() {
       from animal_help_offers offer
       join animals animal on animal.id = offer.animal_id
       left join animal_transfer_events transfer on transfer.offer_id = offer.id
+      left join organizations requesting_org on requesting_org.id = offer.requesting_org_id
       left join organizations receiving_org on receiving_org.id = transfer.to_org_id
       left join users confirmed_by on confirmed_by.id = transfer.completed_by
       where coalesce(offer.source_org_id, animal.current_org_id) = ${orgId}::uuid
