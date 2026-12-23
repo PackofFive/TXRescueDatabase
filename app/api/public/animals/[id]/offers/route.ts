@@ -87,19 +87,31 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const offerId = crypto.randomUUID();
     const statusToken = offerType === "tag_request" ? null : await createVisitorOfferStatusToken(offerId);
+    const listing = available[0];
+    const shelterListing = isShelterExpressOrganization(listing.org_type);
     const rows = await sql`
+      with current_listing as (
+        select animal.id, animal.current_org_id
+        from animals animal
+        join organizations organization on organization.id = animal.current_org_id
+        where animal.id = ${animalId}::uuid
+          and animal.current_org_id = ${listing.current_org_id}::uuid
+          and animal.public_share_enabled = true and animal.outcome_status is null
+          and organization.archived_at is null
+        for share of animal
+      )
       insert into animal_help_offers
         (id, animal_id, offer_type, contact_name, contact_email, contact_phone, city, postal_code, availability, household_info, message, requesting_org_id, requesting_user_id, source_org_id)
-      values
-        (${offerId}::uuid, ${animalId}, ${offerType}, ${contactName.trim()}, ${contactEmail.trim()}, ${contactPhone.trim()},
+      select ${offerId}::uuid, current_listing.id, ${offerType}, ${contactName.trim()}, ${contactEmail.trim()}, ${contactPhone.trim()},
          ${city || null}, ${postalCode || null}, ${availability || null},
          ${["rescue_interest", "tag_request"].includes(offerType) ? `Rescue organization: ${verifiedOrganizationName ?? organizationName.trim()}${householdInfo?.trim() ? `\n\n${householdInfo.trim()}` : ""}` : householdInfo || null},
          ${message || null}, ${requestingOrgId}::uuid, ${requestingUserId}::uuid,
-         ${offerType === "tag_request" ? available[0].current_org_id : null}::uuid)
+         case when ${shelterListing} then current_listing.current_org_id end
+      from current_listing
       returning id, status, created_at
     `;
-    const listing = available[0];
-    const notifyShelter = isShelterExpressOrganization(listing.org_type)
+    if (!rows[0]) return NextResponse.json({ error: "Animal profile is not available." }, { status: 404 });
+    const notifyShelter = shelterListing
       && (listing.urgency === "urgent" || listing.urgency === "critical");
     const [emailSent] = await Promise.all([
       statusToken ? sendVisitorOfferEmail({

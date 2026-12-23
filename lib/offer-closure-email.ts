@@ -29,7 +29,7 @@ export async function notifyClosedOffers({
           : await sendVisitorOfferEmail({
               ...input,
               token: await createVisitorOfferStatusToken(offer.id),
-              event: "listing_resolved",
+              event: decision === "placed_with_another_rescue" ? "closed_after_transfer" : "listing_resolved",
             });
       } catch {
         // The offer is already closed. Record the failed notice without undoing it.

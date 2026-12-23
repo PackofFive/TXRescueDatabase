@@ -154,6 +154,8 @@ Shelter Express links each completed transfer on the dashboard and in the Transf
 
 When a rescue confirms receipt, Shelter Express emails one eligible owner or administrator at the original shelter. The email opens the exact private custody record through Shelter Express sign-in. The transfer commits before delivery is attempted; a delivery failure appears in private offer activity. A local PostgreSQL test confirmed that concurrent and repeated confirmations send one receipt, and a simulated delivery failure leaves custody transferred and records a private failure note. Cloudflare deployed commit `92421fd`. One live synthetic Alder transfer produced one delivered shelter receipt in Resend. The email link used the existing Test Shelter session and opened Alder’s exact custody record with the receiving rescue and receipt confirmation. No Neon migration is required.
 
+When custody transfers, Shelter Express closes outstanding visitor help offers and retains their history and contact details with the original shelter. The visitor receives one closure email with the same private status link, which shows Closed after transfer to a rescue. The Neon migration updates future transfers. Local PostgreSQL checks confirmed one Transport closure email under concurrent and repeated confirmation, matching private status, and original-shelter retention of legacy offers.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.

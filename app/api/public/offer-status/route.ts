@@ -14,6 +14,10 @@ export async function POST(request: NextRequest) {
       const [offer] = await sql`
         select case when offer.status = 'closed' and exists (
           select 1 from shelter_offer_activity activity
+          where activity.offer_id = offer.id and activity.action = 'auto_closed_after_transfer'
+        ) then 'closed_after_transfer'
+        when offer.status = 'closed' and exists (
+          select 1 from shelter_offer_activity activity
           where activity.offer_id = offer.id and activity.action = 'status_changed'
             and activity.new_status = 'closed' and activity.note = 'Listing resolved'
         ) then 'listing_resolved' else offer.status end as status
