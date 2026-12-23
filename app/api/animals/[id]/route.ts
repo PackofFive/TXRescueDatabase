@@ -100,6 +100,7 @@ export async function GET(
           a.public_share_enabled,
           a.public_summary,
           a.public_need,
+          a.urgent_deadline_at,
           a.external_listing_url,
 
           a.outcome_status,
@@ -738,6 +739,17 @@ export async function PATCH(
         current.public_need
       );
 
+    let urgentDeadlineAt: string | null = null;
+    if (body.urgentDeadlineAt !== undefined) {
+      const value = body.urgentDeadlineAt;
+      if (value !== null && (typeof value !== "string"
+        || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)
+        || !Number.isFinite(Date.parse(value)) || new Date(value).toISOString() !== value)) {
+        return NextResponse.json({ error: "Enter a valid urgent deadline." }, { status: 400 });
+      }
+      urgentDeadlineAt = value;
+    }
+
     const cleanExternalUrl =
       cleanText(
         body.externalListingUrl,
@@ -1024,6 +1036,9 @@ export async function PATCH(
 
           public_need =
             ${cleanPublicNeed},
+
+          urgent_deadline_at = case when ${body.urgentDeadlineAt !== undefined}::boolean
+            then ${urgentDeadlineAt}::timestamptz else urgent_deadline_at end,
 
           external_listing_url =
             ${cleanExternalUrl},

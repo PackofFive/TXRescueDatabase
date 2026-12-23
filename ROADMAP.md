@@ -132,6 +132,8 @@ Shelter Express shows open request counts before resolving an urgent listing. Cl
 
 Automatic closure emails notify open visitor and rescue contacts when Shelter Express resolves a listing, and competing rescues when a transfer completes. Messages point to the existing status page or tag request. Failures are recorded in private shelter activity, and a repeated close or transfer does not resend. Cloudflare deployed commit `aab6c14`. A live check resolved synthetic Maple as No longer urgent after one visitor offer. Resend delivered one closure email, and the original offer status link in that email showed Listing resolved. Maple was left resolved and unpublished. Competing-tag email content and failure history were checked locally. No Neon migration is required.
 
+Urgent listings have an optional editable deadline with the local time zone visible in Shelter Express. The public urgent card and profile show the deadline or Deadline passed. Deadline soonest sorts dated listings before listings without deadlines. Passing a deadline leaves the listing open. Older deadline text remains in existing listing descriptions.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.

@@ -1,5 +1,8 @@
 "use client";
 
+import { DeadlineField } from "@/app/components/UrgentDeadline";
+import { deadlineFromInput } from "@/lib/urgent-deadline";
+
 import { useState } from "react";
 
 const navy = "#1E3A5F";
@@ -26,7 +29,8 @@ export default function ShelterExpressNewAnimalPage() {
     setSaving(true);
     setError("");
     try {
-      const notes = [shelterId ? `Shelter ID: ${shelterId}` : "", deadline ? `Deadline: ${deadline}` : "", helpNeeded].filter(Boolean).join("\n");
+      const urgentDeadlineAt = deadlineFromInput(deadline);
+      const notes = [shelterId ? `Shelter ID: ${shelterId}` : "", helpNeeded].filter(Boolean).join("\n");
       const createResponse = await fetch("/api/animals", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -53,7 +57,8 @@ export default function ShelterExpressNewAnimalPage() {
           breedOrType: breed,
           publicShareEnabled: publish,
           publicSummary: helpNeeded,
-          publicNeed: deadline ? `${helpNeeded}\nDeadline: ${deadline}` : helpNeeded,
+          publicNeed: helpNeeded,
+          urgentDeadlineAt,
           publicSyncFields: ["name", "species", "breed_or_type"],
         }),
       });
@@ -102,7 +107,7 @@ export default function ShelterExpressNewAnimalPage() {
         </div>
         <label style={label}>Breed or description<input value={breed} onChange={(event) => setBreed(event.target.value)} style={input} /></label>
         <label style={label}>What help is needed?<textarea required value={helpNeeded} onChange={(event) => setHelpNeeded(event.target.value)} rows={5} style={input} placeholder="Rescue placement, foster, transport, medical support, or other urgent needs" /><span style={hint}>Required to publish; optional when saving a draft.</span></label>
-        <label style={label}>Deadline, if known<input type="datetime-local" value={deadline} onChange={(event) => setDeadline(event.target.value)} style={input} /></label>
+        <DeadlineField value={deadline} onChange={setDeadline}/>
         <label style={label}>Photo<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setPhoto(event.target.files?.[0] ?? null)} style={input} /></label>
         <p style={notice}>Save a draft if details still need to be completed. Publishing makes the urgent listing visible to rescues and the community. The shelter keeps custody unless a separate transfer is completed.</p>
         <div style={actions}><button type="submit" name="action" value="publish" disabled={saving} style={button}>{saving ? "Saving…" : "Publish Urgent Listing"}</button><button type="submit" name="action" value="draft" formNoValidate disabled={saving} style={secondaryButton}>{saving ? "Saving…" : "Save Draft"}</button></div>
