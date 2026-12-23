@@ -134,7 +134,7 @@ Automatic closure emails notify open visitor and rescue contacts when Shelter Ex
 
 Urgent listings have an optional editable deadline with the local time zone visible in Shelter Express. The public urgent card and profile show the deadline or Deadline passed. Deadline soonest sorts dated listings before listings without deadlines. Passing a deadline leaves the listing open. Older deadline text remains in existing listing descriptions. Applied the deadline migration in production Neon and deployed commit `8221dc3` on December 23, 2026. One live Maple test showed the same Central Time deadline on the card and profile, placed Maple first under Deadline soonest, and showed Deadline passed on both open pages while the listing remained open. Maple was unpublished afterward.
 
-Shelter Express flags passed deadlines on the dashboard and links to a filtered Urgent Animals queue. Only published, unresolved urgent listings count. Each matching card links to its editable deadline, and extending or clearing a deadline removes it from the queue on the next visit. No Neon migration is required.
+Shelter Express flags passed deadlines on the dashboard and links to a filtered Urgent Animals queue. Only published, unresolved urgent listings count. Each matching card links to its editable deadline, and extending or clearing a deadline removes it from the queue on the next visit. Cloudflare deployed commit `c1c6ab0`. One live Maple test confirmed the dashboard showed one passed deadline, the linked queue showed Maple with Review deadline, and extending the deadline reduced the queue to zero while Maple stayed publicly listed. Maple was unpublished afterward. No Neon migration is required.
 
 ## Private tools on the shared directory
 
