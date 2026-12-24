@@ -164,6 +164,8 @@ When custody transfers, Shelter Express closes outstanding visitor help offers a
 
 Shelter Express shows the recorded approval time alongside contact and proposed pickup timing. Awaiting transfer sorts approved tags oldest first, and the dashboard links to the same Waiting 48 hours or more filter. This is a follow-up cue. Approval and custody change through the existing actions. Local checks covered the exact 48-hour cutoff, oldest-first sorting, missing approval times, and exclusion of non-tag and completed offers. Cloudflare deployed commit `3da872a`. Test Shelter briefly reapproved Maple’s existing synthetic request while the listing stayed unpublished. The dashboard opened the filtered Rescue tags queue with zero tags waiting 48 hours. Clearing the filter showed Maple’s recorded approval time, proposed pickup, and rescue contact. Test Shelter withdrew approval again. No transfer occurred and no Neon migration was required.
 
+Shelter Profile lets an owner or administrator set a pickup email, booking link, and short instructions. The approved tag and approval email share the same details and can open a draft with the animal’s name, shelter ID, and proposed pickup window. The public shelter email is the fallback. Staff can use their existing email or booking process to coordinate pickup.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.

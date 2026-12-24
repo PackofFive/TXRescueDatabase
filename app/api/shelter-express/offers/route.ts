@@ -5,6 +5,7 @@ import { isShelterExpressOrganization } from "@/lib/organization-types";
 
 import { sendRescueTagDecisionEmail } from "@/lib/rescue-tag-email";
 import { sendVisitorOfferEmail } from "@/lib/visitor-offer-email";
+import { shelterPickupDetails } from "@/lib/shelter-pickup-contact";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
@@ -115,7 +116,10 @@ export async function PATCH(request: NextRequest) {
     }
     const currentRows = await sql`
       select offer.id, offer.status, offer.offer_type, offer.contact_email, offer.transfer_completed_at,
-        coalesce(nullif(animal.name, ''), nullif(animal.temporary_name, ''), 'the animal') as animal_name,
+        coalesce(nullif(animal.public_name, ''), nullif(animal.name, ''), nullif(animal.temporary_name, ''), 'the animal') as animal_name,
+        animal.temporary_name as shelter_animal_id, offer.availability,
+        shelter.shelter_pickup_email, shelter.shelter_pickup_booking_url, shelter.shelter_pickup_instructions,
+        shelter.public_email as shelter_public_email,
         exists (
           select 1 from shelter_offer_activity activity
           where activity.offer_id = offer.id and activity.action = 'status_changed'
@@ -133,6 +137,7 @@ export async function PATCH(request: NextRequest) {
         ) as placed_with_another_rescue
       from animal_help_offers offer
       join animals animal on animal.id = offer.animal_id
+      join organizations shelter on shelter.id = coalesce(offer.source_org_id, animal.current_org_id)
       where offer.id = ${offerId}::uuid
         and coalesce(offer.source_org_id, animal.current_org_id) = ${orgId}::uuid
       limit 1
@@ -232,6 +237,7 @@ export async function PATCH(request: NextRequest) {
             origin: request.nextUrl.origin,
             offerId,
             decision,
+            pickup: decision === "approved" ? shelterPickupDetails({ ...current, animal_name: current.animal_name }) : undefined,
           });
         } catch {
           emailSent = false;

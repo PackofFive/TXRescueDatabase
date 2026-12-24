@@ -1,7 +1,8 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
+import type { ShelterPickupDetails } from "@/lib/shelter-pickup-contact";
 
-type TagRequest={listing_resolved?:boolean;withdrawn_by_rescue?:boolean;approval_withdrawn?:boolean;id:string;animal_id:string;status:string;created_at:string;updated_at:string|null;message:string|null;availability?:string|null;contact_name?:string|null;contact_email?:string|null;contact_phone?:string|null;transfer_completed_at:string|null;placed_with_another_rescue:boolean;animal_name:string;species:string|null;breed_or_type:string|null;urgency:string|null;public_share_enabled:boolean;outcome_status:string|null;shelter_name:string;shelter_city:string|null;shelter_state:string|null};
+type TagRequest={pickup?:ShelterPickupDetails|null;listing_resolved?:boolean;withdrawn_by_rescue?:boolean;approval_withdrawn?:boolean;id:string;animal_id:string;status:string;created_at:string;updated_at:string|null;message:string|null;availability?:string|null;contact_name?:string|null;contact_email?:string|null;contact_phone?:string|null;transfer_completed_at:string|null;placed_with_another_rescue:boolean;animal_name:string;species:string|null;breed_or_type:string|null;urgency:string|null;public_share_enabled:boolean;outcome_status:string|null;shelter_name:string;shelter_city:string|null;shelter_state:string|null};
 const C={navy:"#1E3A5F",coral:"#E85C56",red:"#B9362B",mint:"#DCF0E8",muted:"#4A5D75",border:"#DCE4EC",white:"#FFFFFF"};
 const pendingStatuses=new Set(["new","reviewing","contacted"]),approvedStatuses=new Set(["accepted"]);
 
@@ -83,6 +84,12 @@ function RequestCard({request:r,working,onComplete,confirmingWithdrawal,onWithdr
   <p style={meta}><strong>Rescue contact:</strong> {r.contact_name || "Not recorded"}</p>
   {r.contact_email?<p style={meta}><a href={`mailto:${r.contact_email}`}>{r.contact_email}</a></p>:null}
   {r.contact_phone?<p style={meta}><a href={`tel:${r.contact_phone}`}>{r.contact_phone}</a></p>:null}
+  {r.pickup?.instructions?<p style={{...meta,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}><strong>Shelter pickup instructions:</strong> {r.pickup.instructions}</p>:null}
+  {r.pickup?.email?<p style={{...meta,overflowWrap:"anywhere"}}><strong>Shelter pickup contact:</strong> {r.pickup.email}</p>:null}
+  {r.pickup?.bookingUrl||r.pickup?.emailHref?<div style={actions}>
+    {r.pickup.bookingUrl?<a href={r.pickup.bookingUrl} target="_blank" rel="noopener noreferrer" style={primaryButton}>Book pickup</a>:null}
+    {r.pickup.emailHref?<a href={r.pickup.emailHref} style={secondaryButton}>Email shelter about pickup</a>:null}
+  </div>:null}
   <p style={transferHelp}>Confirm after the animal is physically in your rescue’s care. This moves the animal into Animals in Our Care and removes the public urgent listing.</p>
   <button type="button" disabled={working||confirmingWithdrawal} onClick={onComplete} style={confirmButton}>{working?"Completing Transfer…":"Confirm Animal Received"}</button>
 </section>:null}

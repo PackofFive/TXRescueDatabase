@@ -9,6 +9,7 @@ import { sql } from "@/lib/db";
 import { sendOrganizationTeamInviteEmail, sendClaimCaseEmail } from "@/lib/email";
 import { getRequestContext } from "@cloudflare/next-on-pages";
 import { findOrganizationForEmail, OrganizationMembershipConflictError } from "@/lib/organization-membership";
+import { validPickupBookingUrl, validPickupEmail } from "@/lib/shelter-pickup-contact";
 import { isShelterExpressOrganization } from "@/lib/organization-types";
 
 export const runtime = "edge";
@@ -332,6 +333,9 @@ export async function GET(request: NextRequest) {
         social_media,
         public_email,
         public_phone,
+        shelter_pickup_email,
+        shelter_pickup_booking_url,
+        shelter_pickup_instructions,
         resource_status,
         last_verified,
         updated_at
@@ -450,6 +454,37 @@ export async function POST(request: NextRequest) {
     const access = await resolveAccess(session, orgId);
 
     const body = await request.json().catch(() => null);
+
+    if (body?.action === "save_shelter_pickup") {
+      if (!access.canEditOrganizationProfile) {
+        throw new AuthError("An organization owner or administrator must update pickup details.", 403);
+      }
+      const [organization] = await sql`select org_type from organizations where id = ${orgId}::uuid and archived_at is null`;
+      if (!isShelterExpressOrganization(organization?.org_type)) {
+        throw new AuthError("Shelter Express access is required.", 403);
+      }
+      if ([body.email, body.bookingUrl, body.instructions].some((value) => typeof value !== "string")) {
+        return NextResponse.json({ error: "Enter valid pickup contact details." }, { status: 400 });
+      }
+      const email = body.email.trim();
+      const bookingUrl = body.bookingUrl.trim();
+      const instructions = body.instructions.trim();
+      if (email && (email.length > 254 || !validPickupEmail(email))) {
+        return NextResponse.json({ error: "Enter a valid pickup email address." }, { status: 400 });
+      }
+      if (bookingUrl && (bookingUrl.length > 2048 || !validPickupBookingUrl(bookingUrl))) {
+        return NextResponse.json({ error: "Enter a valid HTTPS booking link." }, { status: 400 });
+      }
+      if (instructions.length > 1000) {
+        return NextResponse.json({ error: "Keep pickup instructions to 1,000 characters." }, { status: 400 });
+      }
+      await sql`
+        update organizations set shelter_pickup_email = ${email || null},
+          shelter_pickup_booking_url = ${bookingUrl || null}, shelter_pickup_instructions = ${instructions || null}
+        where id = ${orgId}::uuid and archived_at is null
+      `;
+      return NextResponse.json({ ok: true });
+    }
 
     if (body?.action === "request_closure") {
       if (access.level !== "owner") throw new AuthError("Only the Organization Owner may request closure.", 403);

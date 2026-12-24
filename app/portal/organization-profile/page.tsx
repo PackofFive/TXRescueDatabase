@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import ShelterPickupSettings from "@/app/components/ShelterPickupSettings";
+import { isShelterExpressOrganization } from "@/lib/organization-types";
 
 type Organization = {
   id: string;
@@ -23,6 +25,9 @@ type Organization = {
   social_media?: string | null;
   public_email?: string | null;
   public_phone?: string | null;
+  shelter_pickup_email?: string | null;
+  shelter_pickup_booking_url?: string | null;
+  shelter_pickup_instructions?: string | null;
   resource_status?: string | null;
   last_verified?: string | null;
   updated_at?: string | null;
@@ -210,6 +215,14 @@ export default function OrganizationProfilePage() {
             : "This profile is read-only for your access level. Only the Organization Owner or an Administrator may edit it."}
         </span>
       </section>
+
+      {isShelterExpressOrganization(organization.org_type) && (
+        <ShelterPickupSettings key={organization.id} canEdit={Boolean(access?.canEditOrganizationProfile)} contact={{
+          email: organization.shelter_pickup_email ?? null,
+          bookingUrl: organization.shelter_pickup_booking_url ?? null,
+          instructions: organization.shelter_pickup_instructions ?? null,
+        }} />
+      )}
 
       <section style={logoPanelStyle}>
         <div style={logoBoxStyle}>

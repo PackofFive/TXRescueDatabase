@@ -1,4 +1,5 @@
 import { sendPlainTextEmail } from "./email";
+import type { ShelterPickupDetails } from "./shelter-pickup-contact";
 
 const decisions = {
   listing_resolved: {
@@ -23,19 +24,27 @@ const decisions = {
   },
 };
 
-export async function sendRescueTagDecisionEmail({ to, animalName, origin, offerId, decision }: {
+export async function sendRescueTagDecisionEmail({ to, animalName, origin, offerId, decision, pickup }: {
   to: string;
   animalName: string;
   origin: string;
   offerId: string;
   decision: keyof typeof decisions;
+  pickup?: ShelterPickupDetails;
 }): Promise<boolean> {
   const requestUrl = new URL("/portal/shelter-tags", origin);
   requestUrl.searchParams.set("request", offerId);
   const { subject, instructions } = decisions[decision];
+  const pickupLines = decision === "approved" && pickup ? [
+    pickup.instructions ? `Shelter pickup instructions:\n${pickup.instructions}` : "",
+    pickup.bookingUrl ? `Book pickup:\n${pickup.bookingUrl}` : "",
+    pickup.email ? `Shelter pickup contact: ${pickup.email}` : "",
+    pickup.emailHref ? `Open a prefilled pickup email:\n${pickup.emailHref}` : "",
+  ].filter(Boolean) : [];
   const { sent } = await sendPlainTextEmail(to, subject, [
     `Rescue tag request for ${animalName}`,
     instructions,
+    ...pickupLines,
     `Open the request in Shelter Tags:\n${requestUrl.href}`,
   ].join("\n\n"));
   return sent;

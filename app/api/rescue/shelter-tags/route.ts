@@ -4,6 +4,7 @@ import { sql } from "@/lib/db";
 import { notifyClosedOffers, type ClosedOffer } from "@/lib/offer-closure-email";
 import { isShelterExpressOrganization } from "@/lib/organization-types";
 import { notifyShelterOfTransferReceipt } from "@/lib/shelter-offer-email";
+import { shelterPickupDetails } from "@/lib/shelter-pickup-contact";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
@@ -35,6 +36,9 @@ export async function GET() {
             and activity.new_status = 'closed' and activity.note = 'Withdrawn by rescue'
         ) as withdrawn_by_rescue,
         offer.transfer_completed_at, offer.availability, offer.contact_name, offer.contact_email, offer.contact_phone,
+        animal.temporary_name as shelter_animal_id,
+        shelter.shelter_pickup_email, shelter.shelter_pickup_booking_url, shelter.shelter_pickup_instructions,
+        shelter.public_email as shelter_public_email,
         transfer.id as transfer_id,
         transfer.animal_snapshot as transfer_animal_snapshot,
         transfer.snapshot_captured_at,
@@ -61,7 +65,19 @@ export async function GET() {
       where offer.requesting_org_id = ${orgId}::uuid and offer.offer_type = 'tag_request'
       order by offer.created_at desc
     `;
-    return NextResponse.json({ requests }, { headers: { "Cache-Control": "no-store" } });
+    const visibleRequests = requests.map((row) => {
+      const { shelter_pickup_email, shelter_pickup_booking_url, shelter_pickup_instructions,
+        shelter_public_email, ...request } = row;
+      return {
+        ...request,
+        pickup: row.status === "accepted" && !row.transfer_completed_at ? shelterPickupDetails({
+          animal_name: row.animal_name, shelter_animal_id: row.shelter_animal_id,
+          availability: row.availability, shelter_pickup_email, shelter_pickup_booking_url,
+          shelter_pickup_instructions, shelter_public_email,
+        }) : null,
+      };
+    });
+    return NextResponse.json({ requests: visibleRequests }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof AuthError) return NextResponse.json({ error: error.message }, { status: error.status });
     console.error("GET Rescue Manager shelter tags failed:", error);
