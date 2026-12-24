@@ -3,7 +3,7 @@ import { AuthError, requireEffectiveOrg } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { notifyClosedOffers, type ClosedOffer } from "@/lib/offer-closure-email";
 import { isShelterExpressOrganization } from "@/lib/organization-types";
-import { notifyShelterOfTransferReceipt } from "@/lib/shelter-offer-email";
+import { notifyShelterOfApprovedTagWithdrawal, notifyShelterOfTransferReceipt } from "@/lib/shelter-offer-email";
 import { shelterPickupDetails } from "@/lib/shelter-pickup-contact";
 
 export const runtime = "edge";
@@ -88,7 +88,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const { orgId, session } = await requireEffectiveOrg();
-    const organizationRows = await sql`select org_type from organizations where id = ${orgId}::uuid limit 1`;
+    const organizationRows = await sql`select name, org_type from organizations where id = ${orgId}::uuid limit 1`;
     if (!organizationRows[0] || isShelterExpressOrganization(organizationRows[0].org_type)) {
       throw new AuthError("Rescue Manager access is required.", 403);
     }
@@ -97,7 +97,9 @@ export async function POST(request: NextRequest) {
     if (offerId && body?.action === "withdraw") {
       const [withdrawn] = await sql`
         with candidate as (
-          select offer.id, offer.status, coalesce(offer.source_org_id, animal.current_org_id) as shelter_id
+          select offer.id, offer.status, coalesce(offer.source_org_id, animal.current_org_id) as shelter_id,
+            coalesce(nullif(animal.public_name, ''), nullif(animal.name, ''),
+              nullif(animal.temporary_name, ''), 'the animal') as animal_name
           from animal_help_offers offer
           join animals animal on animal.id = offer.animal_id
           where offer.id = ${offerId}::uuid and offer.requesting_org_id = ${orgId}::uuid
@@ -107,15 +109,26 @@ export async function POST(request: NextRequest) {
         ), changed as (
           update animal_help_offers offer set status = 'closed', updated_at = now()
           from candidate where offer.id = candidate.id
-          returning offer.id, candidate.status as previous_status, candidate.shelter_id
+          returning offer.id, candidate.status as previous_status, candidate.shelter_id, candidate.animal_name
+        ), recorded as (
+          insert into shelter_offer_activity
+            (offer_id, org_id, actor_user_id, action, previous_status, new_status, note)
+          select id, shelter_id, ${session.id}::uuid, 'status_changed', previous_status, 'closed', 'Withdrawn by rescue'
+          from changed returning offer_id
         )
-        insert into shelter_offer_activity
-          (offer_id, org_id, actor_user_id, action, previous_status, new_status, note)
-        select id, shelter_id, ${session.id}::uuid, 'status_changed', previous_status, 'closed', 'Withdrawn by rescue'
-        from changed returning offer_id
+        select changed.* from changed join recorded on recorded.offer_id = changed.id
       `;
       if (!withdrawn) {
         return NextResponse.json({ error: "This request is no longer eligible for withdrawal. Refresh to see its latest status." }, { status: 409 });
+      }
+      if (withdrawn.previous_status === "accepted") {
+        await notifyShelterOfApprovedTagWithdrawal({
+          shelterId: withdrawn.shelter_id,
+          rescueName: organizationRows[0].name || "The requesting rescue",
+          animalName: withdrawn.animal_name,
+          offerId,
+          origin: request.nextUrl.origin,
+        });
       }
       return NextResponse.json({ withdrawn: true });
     }

@@ -45,6 +45,41 @@ export async function notifyShelterOfNewOffer({
   }
 }
 
+export async function notifyShelterOfApprovedTagWithdrawal({
+  shelterId, rescueName, animalName, offerId, origin,
+}: {
+  shelterId: string;
+  rescueName: string;
+  animalName: string;
+  offerId: string;
+  origin: string;
+}): Promise<void> {
+  try {
+    const recipient = await shelterNotificationRecipient(shelterId);
+    if (!recipient) throw new Error("No eligible Shelter Express notification recipient.");
+
+    const signInUrl = new URL("/login", origin);
+    signInUrl.searchParams.set("portal", "shelter");
+    signInUrl.searchParams.set("next", `/shelter-express/offers?offerId=${encodeURIComponent(offerId)}`);
+    const { sent } = await sendPlainTextEmail(recipient, "Approved rescue tag withdrawn in Shelter Express", [
+      `${rescueName} withdrew its approved rescue tag for ${animalName}.`,
+      "Review the listing in Shelter Express to coordinate the next placement.",
+      `Open the private request in Closed:\n${signInUrl.href}`,
+    ].join("\n\n"));
+    if (!sent) throw new Error("Shelter withdrawal email could not be sent.");
+  } catch {
+    console.warn("Shelter withdrawal email could not be sent.");
+    try {
+      await sql`
+        insert into shelter_offer_activity (offer_id, org_id, action, note)
+        values (${offerId}::uuid, ${shelterId}::uuid, 'note_added', 'Shelter withdrawal email could not be sent.')
+      `;
+    } catch {
+      console.error("Could not record the failed shelter withdrawal email.");
+    }
+  }
+}
+
 export async function notifyShelterOfTransferReceipt(offerId: string, rescueId: string, origin: string): Promise<void> {
   try {
     const [transfer] = await sql`
