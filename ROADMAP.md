@@ -168,6 +168,8 @@ Shelter Profile lets an owner or administrator set a pickup email, booking link,
 
 When a rescue withdraws an approved tag, one email alerts an eligible owner or administrator at the original shelter. Its private link opens the exact request in Closed with Withdrawn by rescue. The withdrawal is saved before email delivery, and a failed notification appears in private offer activity. Local PostgreSQL checks covered one email after concurrent and repeated approved withdrawals, no email on a pending withdrawal, and a saved withdrawal with a private failure note when delivery fails. Cloudflare deployed `7ee01ff` on December 24, 2026. Test Shelter approved synthetic Maple’s existing tag and the test rescue withdrew it. Resend showed one delivered withdrawal email to Test Shelter. Its link opened only that request in Closed with Withdrawn by rescue. Maple stayed unpublished. No Neon migration is required.
 
+A withdrawn tag in Closed shows Published or Unpublished for an urgent listing the shelter still manages. Manage urgent listing opens the animal record. Review other rescue tags opens Needs action with Rescue tags and the animal selected. The links are read-only navigation and require no Neon migration.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.

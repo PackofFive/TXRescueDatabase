@@ -15,6 +15,7 @@ type Offer = ShelterPickupOffer & {
   placed_with_another_rescue: boolean;
   withdrawn_by_rescue: boolean;
   listing_resolved: boolean;
+  urgent_listing_published: boolean | null;
   requesting_organization_name: string | null;
   receiving_organization_name: string | null; transfer_confirmed_by_email: string | null;
 };
@@ -258,6 +259,8 @@ export default function ShelterOffersPage() {
 
     <div style={{ display: "grid", gap: 14 }}>{visibleOffers.map((offer) => {
       const isTag = offer.offer_type === "tag_request";
+      const showWithdrawalFollowUp = isTag && offer.withdrawn_by_rescue && offer.status === "closed"
+        && !offer.transfer_completed_at && !offer.listing_resolved && typeof offer.urgent_listing_published === "boolean";
       const legacyRescue = isTag ? offer.household_info?.match(/^Rescue organization: ([^\n]+)(?:\n\n|$)/) : null;
       const rescueName = offer.requesting_organization_name || legacyRescue?.[1]?.trim();
       const background = legacyRescue ? offer.household_info?.slice(legacyRescue[0].length).trim() : offer.household_info;
@@ -272,14 +275,23 @@ export default function ShelterOffersPage() {
           {offer.contact_phone ? <a href={`tel:${offer.contact_phone}`} style={secondary}>Call {offer.contact_phone}</a> : null}
           {offer.transfer_completed_at ? (
             <a href={`/shelter-express/transfers/${encodeURIComponent(offer.id)}`} style={secondary}>Open transfer record</a>
-          ) : (
+          ) : !offer.withdrawn_by_rescue ? (
             <a href={`/shelter-express/animals/${offer.animal_id}`} style={secondary}>View urgent animal</a>
-          )}
+          ) : null}
           {!isTag && !offer.transfer_completed_at && !offer.listing_resolved && !offer.placed_with_another_rescue ? (
             <a href={`/shelter-express/animals/${offer.animal_id}#urgent-help-needed`} style={secondary}>Review help needed</a>
           ) : null}
         </div>
-        {offer.transfer_completed_at?<div style={completedTransfer}><strong>Custody transferred to {offer.receiving_organization_name||"the receiving rescue"}.</strong><span>Confirmed {new Date(offer.transfer_completed_at).toLocaleString()}{offer.transfer_confirmed_by_email?` by ${offer.transfer_confirmed_by_email}`:""}.</span><span>This permanent record is now read-only. The receiving rescue manages the animal&apos;s current record.</span></div>:offer.listing_resolved?<div style={completedTransfer}>The offer closed when the listing was resolved. This record remains in Closed.</div>:offer.withdrawn_by_rescue?<div style={completedTransfer}>The rescue withdrew this tag request. This record remains in Closed.</div>:offer.placed_with_another_rescue?<div style={completedTransfer}><strong>{isTag?"This request closed when the animal transferred to another rescue.":"This help offer closed when the animal transferred to a rescue."}</strong><span>The record remains in Closed.</span></div>:<div style={workflow}>
+        {offer.transfer_completed_at?<div style={completedTransfer}><strong>Custody transferred to {offer.receiving_organization_name||"the receiving rescue"}.</strong><span>Confirmed {new Date(offer.transfer_completed_at).toLocaleString()}{offer.transfer_confirmed_by_email?` by ${offer.transfer_confirmed_by_email}`:""}.</span><span>This permanent record is now read-only. The receiving rescue manages the animal&apos;s current record.</span></div>:offer.listing_resolved?<div style={completedTransfer}>The offer closed when the listing was resolved. This record remains in Closed.</div>:offer.withdrawn_by_rescue?<div style={completedTransfer}>
+          <span>The rescue withdrew this tag request. This record remains in Closed.</span>
+          {showWithdrawalFollowUp ? <>
+            <span><strong>Urgent listing status</strong> {offer.urgent_listing_published ? "Published" : "Unpublished"}</span>
+            <div style={actions}>
+              <a href={`/shelter-express/animals/${encodeURIComponent(offer.animal_id)}`} style={secondary}>Manage urgent listing</a>
+              <a href={`/shelter-express/offers?animalId=${encodeURIComponent(offer.animal_id)}&kind=tag_request&view=needs_action`} style={secondary}>Review other rescue tags</a>
+            </div>
+          </> : null}
+        </div>:offer.placed_with_another_rescue?<div style={completedTransfer}><strong>{isTag?"This request closed when the animal transferred to another rescue.":"This help offer closed when the animal transferred to a rescue."}</strong><span>The record remains in Closed.</span></div>:<div style={workflow}>
           <div><strong style={{ color: C.navy }}>Review status</strong><div style={workflowHelp}>{helpForStatus(offer.status)}</div></div>
           <div style={workflowActions}>
             {offer.status === "new" ? <ActionButton label="Start review" onClick={() => void update(offer.id, "reviewing")} disabled={workingId === offer.id}/> : null}

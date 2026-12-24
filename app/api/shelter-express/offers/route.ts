@@ -60,7 +60,12 @@ export async function GET() {
           nullif(animal.temporary_name, ''),
           'Unnamed animal'
         ) as animal_name,
-        animal.urgency
+        animal.urgency,
+        case when animal.current_org_id = ${orgId}::uuid then (
+          animal.public_share_enabled is true
+          and coalesce(animal.urgency in ('urgent', 'critical'), false)
+          and coalesce(animal.outcome_status, '') = ''
+        ) end as urgent_listing_published
       from animal_help_offers offer
       join animals animal on animal.id = offer.animal_id
       left join animal_transfer_events transfer on transfer.offer_id = offer.id
