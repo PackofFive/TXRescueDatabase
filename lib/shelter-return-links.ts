@@ -1,3 +1,4 @@
+export type ShelterReturnAction = "request" | "confirm" | "cancel";
 export type ShelterReturnSide = "shelter" | "rescue";
 export const shelterReturnIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 

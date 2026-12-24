@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { shelterReturnIdPattern, shelterReturnsPath, type ShelterReturnSide } from "@/lib/shelter-return-links";
+import { shelterReturnIdPattern, shelterReturnsPath, type ShelterReturnAction, type ShelterReturnSide } from "@/lib/shelter-return-links";
 
 type ReturnRecord = {
   id: string;
@@ -12,6 +12,7 @@ type ReturnRecord = {
   side: ShelterReturnSide;
   requested_at: string | null;
   confirmed_at: string | null;
+  cancelled_at: string | null;
   shelter_animal_id: string | null;
   can_request: boolean;
 };
@@ -40,8 +41,9 @@ export default function ShelterCustodyReturns({ side }: { side: ReturnRecord["si
     return () => { active = false; };
   }, []);
 
-  async function submit(id: string, action: "request" | "confirm") {
+  async function submit(id: string, action: ShelterReturnAction) {
     if (action === "confirm" && !window.confirm("Confirm that your shelter physically received this animal? This records the custody return and creates a private shelter intake.")) return;
+    if (action === "cancel" && !window.confirm("Cancel this pending return request? The original shelter will be notified and your rescue keeps custody.")) return;
     setWorking(true);
     setError("");
     setMessage("");
@@ -53,7 +55,11 @@ export default function ShelterCustodyReturns({ side }: { side: ReturnRecord["si
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "The return could not be saved.");
-      const saved = action === "confirm" ? "Receipt confirmed. A private shelter intake is ready." : "Return requested. The shelter can confirm receipt after the animal arrives.";
+      const saved = {
+        confirm: "Receipt confirmed. A private shelter intake is ready.",
+        request: "Return requested. The shelter can confirm receipt after the animal arrives.",
+        cancel: "Return cancelled. Your rescue keeps custody.",
+      }[action];
       setMessage(body.emailSent === false ? `${saved} The notification email could not be sent.` : saved);
       setRecords(await loadReturns());
     } catch (reason) {
@@ -85,10 +91,14 @@ export default function ShelterCustodyReturns({ side }: { side: ReturnRecord["si
               <p>Receipt confirmed {new Date(record.confirmed_at).toLocaleString()}</p>
               {record.shelter_animal_id && <a href={`/shelter-express/animals/${record.shelter_animal_id}`}>Open private shelter intake</a>}
             </>
+          ) : record.cancelled_at ? (
+            <p>Return cancelled · {new Date(record.cancelled_at).toLocaleString()}</p>
           ) : record.requested_at ? (
             <>
               <p>Awaiting shelter confirmation · Requested {new Date(record.requested_at).toLocaleString()}</p>
-              {side === "shelter" && <button disabled={working} onClick={() => void submit(record.id, "confirm")}>Confirm receipt</button>}
+              {side === "shelter"
+                ? <button disabled={working} onClick={() => void submit(record.id, "confirm")}>Confirm receipt</button>
+                : <button disabled={working} onClick={() => void submit(record.id, "cancel")}>Cancel return request</button>}
             </>
           ) : (
             record.can_request && <button disabled={working} onClick={() => void submit(record.id, "request")}>Request return</button>

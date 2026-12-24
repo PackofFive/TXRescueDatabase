@@ -1,9 +1,9 @@
 import { sql } from "./db";
 import { sendPlainTextEmail } from "./email";
-import { shelterReturnHref } from "./shelter-return-links";
+import { shelterReturnHref, type ShelterReturnAction } from "./shelter-return-links";
 
-export async function notifyShelterReturn(transferId: string, action: "request" | "confirm", origin: string): Promise<boolean> {
-  const requested = action === "request";
+export async function notifyShelterReturn(transferId: string, action: ShelterReturnAction, origin: string): Promise<boolean> {
+  const toShelter = action !== "confirm";
   try {
     const [recipient] = await sql`
       select account.email, shelter.name as shelter_name, rescue.name as rescue_name,
@@ -15,14 +15,14 @@ export async function notifyShelterReturn(transferId: string, action: "request" 
       join organizations shelter on shelter.id = transfer.from_org_id
       join organizations rescue on rescue.id = transfer.to_org_id
       join organization_memberships membership on membership.org_id =
-        case when ${requested} then transfer.from_org_id else transfer.to_org_id end
+        case when ${toShelter} then transfer.from_org_id else transfer.to_org_id end
       join users account on account.id = membership.user_id
       where handback.transfer_id = ${transferId}::uuid
         and membership.status = 'active' and membership.access_level in ('owner', 'administrator')
-        and (not ${requested} or membership.shelter_express_access is true)
+        and (not ${toShelter} or membership.shelter_express_access is true)
         and account.status = 'approved' and nullif(trim(account.email), '') is not null
       order by case
-        when not ${requested} and membership.user_id = handback.requested_by then 0
+        when not ${toShelter} and membership.user_id = handback.requested_by then 0
         when membership.access_level = 'owner' then 1 else 2 end,
         membership.granted_at, membership.user_id
       limit 1
@@ -33,19 +33,29 @@ export async function notifyShelterReturn(transferId: string, action: "request" 
     }
 
     const link = new URL("/login", origin);
-    link.searchParams.set("portal", requested ? "shelter" : "organization");
-    link.searchParams.set("next", shelterReturnHref(requested ? "shelter" : "rescue", transferId));
-    const { sent } = await sendPlainTextEmail(recipient.email,
-      requested ? "Animal return requested in Shelter Express" : "Shelter confirmed receipt of a returned animal",
-      [
-        requested
-          ? `${recipient.rescue_name} requested the return of ${recipient.animal_name}.`
-          : `${recipient.shelter_name} confirmed receipt of ${recipient.animal_name}.`,
-        requested
-          ? "Confirm receipt in Shelter Express after the animal arrives."
-          : "The custody return is complete. Your closed rescue case remains available in Rescue Manager.",
-        `Open the private return record:\n${link.href}`,
-      ].join("\n\n"));
+    link.searchParams.set("portal", toShelter ? "shelter" : "organization");
+    link.searchParams.set("next", shelterReturnHref(toShelter ? "shelter" : "rescue", transferId));
+    const notices = {
+      request: {
+        subject: "Animal return requested in Shelter Express",
+        summary: `${recipient.rescue_name} requested the return of ${recipient.animal_name}.`,
+        detail: "Confirm receipt in Shelter Express after the animal arrives.",
+      },
+      confirm: {
+        subject: "Shelter confirmed receipt of a returned animal",
+        summary: `${recipient.shelter_name} confirmed receipt of ${recipient.animal_name}.`,
+        detail: "The custody return is complete. Your closed rescue case remains available in Rescue Manager.",
+      },
+      cancel: {
+        subject: "Animal return cancelled in Shelter Express",
+        summary: `${recipient.rescue_name} cancelled the return request for ${recipient.animal_name}.`,
+        detail: "The rescue still has custody. The cancelled request is available in Shelter Returns.",
+      },
+    };
+    const notice = notices[action];
+    const { sent } = await sendPlainTextEmail(recipient.email, notice.subject, [
+      notice.summary, notice.detail, `Open the private return record:\n${link.href}`,
+    ].join("\n\n"));
     if (!sent) console.warn("Shelter return email could not be sent.");
     return sent;
   } catch {
