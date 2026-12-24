@@ -42,6 +42,7 @@ export default function ShelterOffersPage() {
   const [workingId, setWorkingId] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [completedOffer, setCompletedOffer] = useState<Pick<Offer, "id" | "animal_id"> | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -151,7 +152,7 @@ export default function ShelterOffersPage() {
       const action = status === "declined" ? "decline this offer" : "close this offer";
       if (!window.confirm(`Are you sure you want to ${action}? The record will remain in history.`)) return;
     }
-    setWorkingId(id); setError(""); setMessage("");
+    setWorkingId(id); setError(""); setMessage(""); setCompletedOffer(null);
     try {
       const response = await fetch("/api/shelter-express/offers", {
         method: "PATCH", headers: { "Content-Type": "application/json" },
@@ -166,10 +167,13 @@ export default function ShelterOffersPage() {
           ? data.activity?.created_at ?? row.approved_at : row.approved_at,
       } : row));
       if (data.activity) setActivities((rows) => [data.activity, ...rows]);
-      const isTag = offers.find((offer) => offer.id === id)?.offer_type === "tag_request";
+      const savedOffer = offers.find((offer) => offer.id === id);
+      const isTag = savedOffer?.offer_type === "tag_request";
+      if (data.helpCompleted && savedOffer) setCompletedOffer(savedOffer);
       if (withdrawalReason !== undefined) setWithdrawal(null);
       const savedMessage = withdrawalReason !== undefined
         ? "Approval withdrawn. The request is back under review."
+        : data.helpCompleted ? "Help completed. The offer is in Closed."
         : isTag && status === "accepted" ? "Tag approved. The rescue can coordinate pickup and confirm receipt." : statusMessage(status);
       setMessage(data.emailSent === false
         ? `${savedMessage} The ${isTag ? "rescue contact" : "visitor"} email could not be sent.`
@@ -180,7 +184,7 @@ export default function ShelterOffersPage() {
   }
 
   async function saveNote(id: string) {
-    setWorkingId(id); setError(""); setMessage("");
+    setWorkingId(id); setError(""); setMessage(""); setCompletedOffer(null);
     try {
       const response = await fetch("/api/shelter-express/offers", {
         method: "PATCH", headers: { "Content-Type": "application/json" },
@@ -200,7 +204,13 @@ export default function ShelterOffersPage() {
     <p style={eyebrow}>Coordination</p><h1 style={title}>Rescue &amp; Tag Offers</h1>
     <p style={intro}>Review rescue interest, tag requests, foster help, transport, and other offers submitted for your urgent animals.</p>
     {error ? <div role="alert" style={{ ...notice, color: "#B93A2E", background: "#FBE3DA" }}>{error}</div> : null}
-    {message ? <div role="status" style={{ ...notice, background: C.mint }}>{message}</div> : null}
+    {message ? <div style={{ ...notice, background: C.mint }}>
+      <div role="status">{message}</div>
+      {completedOffer ? <div style={actions}>
+        <a href={`/shelter-express/offers?offerId=${encodeURIComponent(completedOffer.id)}`} style={secondary}>View closed offer</a>
+        <a href={`/shelter-express/animals/${encodeURIComponent(completedOffer.animal_id)}#urgent-help-needed`} style={secondary}>Review help needed</a>
+      </div> : null}
+    </div> : null}
 
     <section aria-label="Offer type" style={filterPanel}>
       {([["all", "All offer types"], ["tag_request", "Rescue tags"], ["help", "Help offers"]] as const).map(([key, label]) =>

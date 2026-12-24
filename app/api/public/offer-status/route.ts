@@ -20,7 +20,14 @@ export async function POST(request: NextRequest) {
           select 1 from shelter_offer_activity activity
           where activity.offer_id = offer.id and activity.action = 'status_changed'
             and activity.new_status = 'closed' and activity.note = 'Listing resolved'
-        ) then 'listing_resolved' else offer.status end as status
+        ) then 'listing_resolved'
+        when offer.status = 'closed' and (
+          select activity.note = 'Help completed' and activity.new_status = 'closed'
+          from shelter_offer_activity activity
+          where activity.offer_id = offer.id and activity.action = 'status_changed'
+          order by activity.created_at desc, activity.id desc
+          limit 1
+        ) then 'help_completed' else offer.status end as status
         from animal_help_offers offer
         where id = ${offerId}::uuid and offer_type <> 'tag_request'
       `;

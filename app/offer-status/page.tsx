@@ -9,6 +9,7 @@ const statusLabels: Record<string, string> = {
   accepted: "Shelter is moving forward",
   declined: "Declined",
   closed: "Closed",
+  help_completed: "Help completed",
   closed_after_transfer: "Closed after transfer to a rescue",
   listing_resolved: "Listing resolved",
 };

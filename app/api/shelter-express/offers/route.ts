@@ -210,7 +210,8 @@ export async function PATCH(request: NextRequest) {
     if (withdrawing && (current.offer_type !== "tag_request" || current.status !== "accepted" || status !== "reviewing")) {
       return NextResponse.json({ error: "Only a tag awaiting transfer can have its approval withdrawn." }, { status: 409 });
     }
-    const privateReason = withdrawing ? note || null : null;
+    const helpCompleted = current.offer_type !== "tag_request" && current.status === "accepted" && status === "closed";
+    const activityNote = withdrawing ? note || null : helpCompleted ? "Help completed" : null;
     if (current.status === status) return NextResponse.json({ offer: { id: offerId, status } });
 
     const [updated] = await sql`
@@ -221,7 +222,7 @@ export async function PATCH(request: NextRequest) {
       ), recorded as (
         insert into shelter_offer_activity
           (offer_id, org_id, actor_user_id, action, previous_status, new_status, note)
-        select id, ${orgId}::uuid, ${session.id}::uuid, 'status_changed', ${current.status}, status, ${privateReason}
+        select id, ${orgId}::uuid, ${session.id}::uuid, 'status_changed', ${current.status}, status, ${activityNote}
         from changed
         returning id, offer_id, action, previous_status, new_status, note, created_at
       )
@@ -257,13 +258,13 @@ export async function PATCH(request: NextRequest) {
           animalName: current.animal_name,
           origin: request.nextUrl.origin,
           token: await createVisitorOfferStatusToken(offerId),
-          event: status,
+          event: helpCompleted ? "help_completed" : status,
         });
       } catch {
         emailSent = false;
       }
     }
-    return NextResponse.json({ offer: updated.offer, activity: { ...updated.activity, actor_email: session.email }, emailSent });
+    return NextResponse.json({ offer: updated.offer, activity: { ...updated.activity, actor_email: session.email }, emailSent, helpCompleted });
   } catch (error) {
     if (error instanceof AuthError) return NextResponse.json({ error: error.message }, { status: error.status });
     return NextResponse.json({ error: "The offer could not be updated." }, { status: 500 });
