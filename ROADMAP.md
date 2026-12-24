@@ -170,6 +170,8 @@ When a rescue withdraws an approved tag, one email alerts an eligible owner or a
 
 A withdrawn tag in Closed shows Published or Unpublished for an urgent listing the shelter still manages. Manage urgent listing opens the animal record. Review other rescue tags opens Needs action with Rescue tags and the animal selected. The links are read-only navigation and require no Neon migration. Cloudflare deployed `e41bef0` on December 24, 2026. Maple’s original withdrawal email opened the exact request in Closed with Unpublished displayed. Manage urgent listing opened Maple’s record with publishing unchecked. Review other rescue tags opened Needs action filtered to Maple and Rescue tags. The original request stayed closed and Maple stayed unpublished.
 
+Shelter Express shows Help offers to coordinate on the dashboard when visitor help offers are Moving forward. The link filters the queue to those offers. Their cards explain how to coordinate directly, open a prefilled email draft with the animal and help type, and keep Close completed offer available. No Neon migration is required.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.

@@ -259,6 +259,7 @@ export default function ShelterOffersPage() {
 
     <div style={{ display: "grid", gap: 14 }}>{visibleOffers.map((offer) => {
       const isTag = offer.offer_type === "tag_request";
+      const coordinatingHelp = !isTag && offer.status === "accepted" && !offer.transfer_completed_at;
       const showWithdrawalFollowUp = isTag && offer.withdrawn_by_rescue && offer.status === "closed"
         && !offer.transfer_completed_at && !offer.listing_resolved && typeof offer.urgent_listing_published === "boolean";
       const legacyRescue = isTag ? offer.household_info?.match(/^Rescue organization: ([^\n]+)(?:\n\n|$)/) : null;
@@ -271,7 +272,11 @@ export default function ShelterOffersPage() {
         {background ? <DetailPanel label={isTag ? "Additional rescue information" : "Household or relevant experience"} value={background}/> : null}
         {offer.message ? <DetailPanel label="Message" value={offer.message}/> : null}
         <div style={actions}>
-          <a href={`mailto:${offer.contact_email}?subject=${encodeURIComponent(`Your offer to help ${offer.animal_name}`)}`} style={primary}>Email {offer.contact_name}</a>
+          {coordinatingHelp ? (
+            <a href={helpOfferEmailHref(offer)} style={primary}>Email about this offer</a>
+          ) : (
+            <a href={`mailto:${offer.contact_email}?subject=${encodeURIComponent(`Your offer to help ${offer.animal_name}`)}`} style={primary}>Email {offer.contact_name}</a>
+          )}
           {offer.contact_phone ? <a href={`tel:${offer.contact_phone}`} style={secondary}>Call {offer.contact_phone}</a> : null}
           {offer.transfer_completed_at ? (
             <a href={`/shelter-express/transfers/${encodeURIComponent(offer.id)}`} style={secondary}>Open transfer record</a>
@@ -292,13 +297,13 @@ export default function ShelterOffersPage() {
             </div>
           </> : null}
         </div>:offer.placed_with_another_rescue?<div style={completedTransfer}><strong>{isTag?"This request closed when the animal transferred to another rescue.":"This help offer closed when the animal transferred to a rescue."}</strong><span>The record remains in Closed.</span></div>:<div style={workflow}>
-          <div><strong style={{ color: C.navy }}>Review status</strong><div style={workflowHelp}>{helpForStatus(offer.status)}</div></div>
+          <div><strong style={{ color: C.navy }}>Review status</strong><div style={workflowHelp}>{coordinatingHelp ? "Contact the person who offered help to confirm the details. Close the offer when the help is complete." : helpForStatus(offer.status)}</div></div>
           <div style={workflowActions}>
             {offer.status === "new" ? <ActionButton label="Start review" onClick={() => void update(offer.id, "reviewing")} disabled={workingId === offer.id}/> : null}
             {["new", "reviewing"].includes(offer.status) ? <ActionButton label="Mark contacted" onClick={() => void update(offer.id, "contacted")} disabled={workingId === offer.id}/> : null}
             {actionStatuses.has(offer.status) ? <ActionButton label={isTag ? "Approve tag" : "Move forward"} onClick={() => void update(offer.id, "accepted")} disabled={workingId === offer.id} primary/> : null}
             {actionStatuses.has(offer.status) ? <ActionButton label="Decline" onClick={() => void update(offer.id, "declined")} disabled={workingId === offer.id} danger/> : null}
-            {offer.status === "accepted" && offer.offer_type !== "tag_request" ? <ActionButton label="Close completed offer" onClick={() => void update(offer.id, "closed")} disabled={workingId === offer.id}/> : null}
+            {coordinatingHelp ? <ActionButton label="Close completed offer" onClick={() => void update(offer.id, "closed")} disabled={workingId === offer.id}/> : null}
             {offer.status === "accepted" && offer.offer_type === "tag_request" ? <ActionButton label="Withdraw approval" onClick={() => setWithdrawal({ id: offer.id, reason: "" })} disabled={workingId === offer.id || withdrawal?.id === offer.id} danger/> : null}
             {closedStatuses.has(offer.status) ? <ActionButton label="Reopen review" onClick={() => void update(offer.id, "reviewing")} disabled={workingId === offer.id}/> : null}
           </div>
@@ -338,7 +343,14 @@ function Detail({ label, value }: { label: string; value: string }) { return <di
 function DetailPanel({ label, value }: { label: string; value: string }) { return <div style={messagePanel}><div style={detailLabel}>{label}</div><div style={{ marginTop: 5 }}>{value}</div></div>; }
 function ActionButton({ label, onClick, disabled, primary: isPrimary, danger }: { label: string; onClick: () => void; disabled: boolean; primary?: boolean; danger?: boolean }) { return <button type="button" onClick={onClick} disabled={disabled} style={{ ...secondary, ...(isPrimary ? primary : {}), ...(danger ? dangerButton : {}), cursor: disabled ? "wait" : "pointer" }}>{disabled ? "Saving…" : label}</button>; }
 function labelFor(value: string) { return value.replaceAll("_", " ").replace(/\b\w/g, (character) => character.toUpperCase()); }
-function statusMessage(status: string) { const messages: Record<string, string> = { reviewing: "Offer moved into review.", contacted: "Offer marked as contacted.", accepted: "Offer marked as moving forward. Custody has not been transferred.", declined: "Offer declined and retained in history.", closed: "Offer closed and retained in history." }; return messages[status] || "Offer status updated."; }
+function helpOfferEmailHref(offer: Offer) {
+  const helpType = urgentHelpTypes.find((option) => option.value === offer.offer_type)?.label ?? labelFor(offer.offer_type);
+  const subject = `${helpType} offer for ${offer.animal_name}`.replace(/[\r\n]+/g, " ");
+  const body = `Hello ${offer.contact_name},\r\n\r\nThank you for your offer to help ${offer.animal_name} (${helpType}). Please reply to confirm your availability and coordinate the details.\r\n\r\nThank you`;
+  const recipient = encodeURIComponent(offer.contact_email.trim()).replace("%40", "@");
+  return `mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+function statusMessage(status: string) { const messages: Record<string, string> = { reviewing: "Offer moved into review.", contacted: "Offer marked as contacted.", accepted: "Offer marked as moving forward.", declined: "Offer declined and retained in history.", closed: "Offer closed and retained in history." }; return messages[status] || "Offer status updated."; }
 function helpForStatus(status: string) { const help: Record<string, string> = { new: "New offer—review the details and contact the person before making a decision.", reviewing: "Your shelter is reviewing this offer.", contacted: "Your shelter has contacted the person and is awaiting or coordinating next steps.", accepted: "Approved and awaiting the receiving rescue's confirmation after physical custody changes. The shelter remains the source of record until then.", declined: "Your shelter declined this offer. The record remains available in Closed.", closed: "Work on this offer is complete. The record remains available in Closed." }; return help[status] || "Review this offer."; }
 
 const eyebrow:React.CSSProperties={margin:"0 0 8px",color:C.coral,fontWeight:800,fontSize:12,letterSpacing:".1em",textTransform:"uppercase"};
