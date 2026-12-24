@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
         animal.urgent_deadline_at,
         animal.urgent_help_types,
         animal.external_listing_url,
-        animal.primary_photo_document_id,
+        photo.id as primary_photo_document_id,
         animal.created_at,
         organization.id as organization_id,
         organization.name as organization_name,
@@ -28,6 +28,9 @@ export async function GET(request: NextRequest) {
         organization.state as organization_state
       from animals animal
       join organizations organization on organization.id = animal.current_org_id
+      left join animal_documents photo on photo.id = animal.primary_photo_document_id
+        and photo.animal_id = animal.id and photo.org_id = animal.current_org_id
+        and photo.visibility = 'public' and photo.content_type in ('image/jpeg', 'image/png', 'image/webp')
       where organization.archived_at is null
         and animal.public_share_enabled is true
         and animal.urgency in ('urgent', 'critical')

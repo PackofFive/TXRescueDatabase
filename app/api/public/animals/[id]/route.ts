@@ -7,7 +7,7 @@ export async function GET(_request:Request,{params}:{params:Promise<{id:string}>
  coalesce(nullif(animal.public_breed_or_type,''),nullif(animal.breed_or_type,'')) as breed_or_type,
  animal.public_birth_date as birth_date,animal.public_sex as sex,animal.public_weight_lbs as weight_lbs,
  animal.public_summary,animal.public_need,animal.urgent_deadline_at,animal.urgent_help_types,animal.external_listing_url,animal.outcome_status,animal.outcome_date,
- animal.public_outcome_message,animal.show_on_success_wall,animal.primary_photo_document_id,
+ animal.public_outcome_message,animal.show_on_success_wall,photo.id as primary_photo_document_id,
  organization.id as organization_id,organization.name as organization_name,organization.org_type as organization_type,organization.city as organization_city,
  organization.state as organization_state,organization.website as organization_website,
  organization.public_email as organization_email,organization.public_phone as organization_phone,
@@ -18,6 +18,9 @@ export async function GET(_request:Request,{params}:{params:Promise<{id:string}>
    and offer.status='accepted' and offer.transfer_completed_at is null
  ) as tag_pending
  from animals animal join organizations organization on organization.id=animal.current_org_id
+ left join animal_documents photo on photo.id=animal.primary_photo_document_id
+ and photo.animal_id=animal.id and photo.org_id=animal.current_org_id and photo.visibility='public'
+ and photo.content_type in ('image/jpeg', 'image/png', 'image/webp') and animal.public_share_enabled is true
  where animal.id=${id}::uuid and organization.archived_at is null
  and (animal.public_share_enabled is true or (animal.outcome_status='adopted' and animal.show_on_success_wall is true)) limit 1`;
  const row=rows[0];if(!row)return NextResponse.json({error:"This animal's public profile is not currently available."},{status:404});

@@ -1,4 +1,5 @@
 import { isUrgentHelpType } from "@/lib/urgent-help";
+import { isShelterExpressOrganization } from "@/lib/organization-types";
 import {
   NextRequest,
   NextResponse,
@@ -177,6 +178,9 @@ export async function GET(
             and
             ad.animal_id =
               ${animalId}
+
+            and
+            ad.org_id = ${orgId}
 
           limit 1
         `;
@@ -490,6 +494,7 @@ export async function PATCH(
 
     const {
       session,
+      orgId,
     } =
       await requireAnimalAccess(
         animalId
@@ -524,7 +529,7 @@ export async function PATCH(
       await sql`
         select *
         from animals
-        where id = ${animalId}
+        where id = ${animalId} and current_org_id = ${orgId}
         limit 1
       `;
 
@@ -806,6 +811,22 @@ export async function PATCH(
         : body.publicShareEnabled ===
           true;
 
+    const hasShelterPhotoChoice = body.shelterPhoto !== undefined;
+    const { documentId: shelterPhotoId = null, visibility: shelterPhotoVisibility = "private", expectedPublished = false } = body.shelterPhoto ?? {};
+    if (hasShelterPhotoChoice) {
+      const validId = shelterPhotoId === null || (typeof shelterPhotoId === "string"
+        && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(shelterPhotoId));
+      if (!body.shelterPhoto || !validId || typeof body.shelterPhoto.expectedPublished !== "boolean"
+        || typeof body.publicShareEnabled !== "boolean"
+        || (shelterPhotoVisibility !== "private" && (shelterPhotoVisibility !== "public" || !publishValue || !shelterPhotoId))) {
+        return NextResponse.json({ error: "Choose whether to share the selected profile photo." }, { status: 400 });
+      }
+      const [organization] = await sql`select org_type from organizations where id = ${orgId} and archived_at is null`;
+      if (!isShelterExpressOrganization(organization?.org_type)) {
+        return NextResponse.json({ error: "Shelter Express access is required." }, { status: 403 });
+      }
+    }
+
     /* =====================================================
        SELECTIVE PUBLIC SYNCHRONIZATION
 
@@ -986,6 +1007,7 @@ export async function PATCH(
 
     const rows =
       await sql`
+        with saved_animal as (
         update animals
 
         set
@@ -1077,10 +1099,34 @@ export async function PATCH(
             now()
 
         where
-          id = ${animalId}
+          id = ${animalId} and current_org_id = ${orgId}
+          and (not ${hasShelterPhotoChoice}::boolean or (
+            coalesce(public_share_enabled, false) = ${expectedPublished}::boolean
+            and coalesce(outcome_status, '') = ''
+            and primary_photo_document_id is not distinct from ${shelterPhotoId}::uuid
+            and (${shelterPhotoId}::uuid is null or exists (
+              select 1 from animal_documents photo
+              where photo.id = ${shelterPhotoId}::uuid and photo.animal_id = ${animalId} and photo.org_id = ${orgId}
+                and photo.content_type in ('image/jpeg', 'image/png', 'image/webp')
+              for update
+            ))
+          ))
 
         returning *
+        ), saved_photo as (
+          update animal_documents photo
+          set visibility = ${shelterPhotoVisibility}, updated_at = now()
+          from saved_animal animal
+          where ${hasShelterPhotoChoice}::boolean and photo.id = animal.primary_photo_document_id
+            and photo.animal_id = animal.id and photo.org_id = animal.current_org_id
+            and photo.visibility is distinct from ${shelterPhotoVisibility}
+        )
+        select * from saved_animal
       `;
+
+    if (!rows[0]) {
+      return NextResponse.json({ error: "The listing or selected photo changed. Reload before saving again." }, { status: 409 });
+    }
 
     /* =====================================================
        AUDIT
@@ -1103,6 +1149,7 @@ export async function PATCH(
           'animal_updated',
           ${JSON.stringify({
             publicSyncFields,
+            ...(hasShelterPhotoChoice ? { shelterPhoto: { documentId: shelterPhotoId, visibility: shelterPhotoVisibility } } : {}),
             publicShareEnabled:
               publishValue,
           })}

@@ -88,6 +88,7 @@ export async function POST(
           () => null
         );
 
+    const draftOnly = body?.draftOnly === true;
     const documentId =
       typeof body?.documentId ===
       "string"
@@ -171,11 +172,19 @@ export async function POST(
         where
           id = ${animalId}
           and current_org_id = ${orgId}
+          and (not ${draftOnly}::boolean or (
+            public_share_enabled is not true and coalesce(outcome_status, '') = ''
+            and ${document.visibility} = 'private'
+          ))
 
         returning
           id,
           primary_photo_document_id
       `;
+
+    if (!rows[0]) {
+      return NextResponse.json({ error: "The draft changed. Reload before replacing the photo." }, { status: 409 });
+    }
 
     try {
       await sql`

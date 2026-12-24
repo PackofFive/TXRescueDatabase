@@ -1,3 +1,5 @@
+import { selectShelterProfilePhoto, uploadShelterProfilePhoto } from "./shelter-profile-photo";
+
 export type QuickAddProgress = {
   animalId?: string;
   detailsSaved?: boolean;
@@ -9,8 +11,6 @@ export type QuickAddProgress = {
 
 type QuickAddResponse = {
   animal?: { id?: string };
-  document?: { id?: string };
-  primaryPhotoDocumentId?: string;
   error?: string;
 };
 
@@ -61,23 +61,14 @@ export async function saveShelterQuickAdd(progress: QuickAddProgress, options: {
   }
   if (!options.skipPhoto && options.photo && !progress.photoSelected) {
     if (!progress.photoDocumentId) {
-      const form = new FormData();
-      form.set("file", options.photo);
-      form.set("title", options.photoTitle);
-      form.set("category", "other");
-      form.set("source", "Shelter Express");
       // The public photo endpoint also requires a published animal and this selected document.
-      form.set("visibility", options.publish ? "public" : "private");
-      const uploaded = await readResult(await fetch(`${animalPath}/documents`, { method: "POST", body: form }), "The photo could not be uploaded.");
-      if (!uploaded.document?.id) throw new Error("The uploaded photo could not be identified.");
-      progress.photoDocumentId = uploaded.document.id;
+      progress.photoDocumentId = await uploadShelterProfilePhoto(
+        animalPath, options.photo, options.photoTitle, options.publish ? "public" : "private",
+      );
     }
 
     progress.photoSelectionAttempted = true;
-    const selected = await saveJson(profilePhotoPath, "POST", "The profile photo could not be set.", {
-      documentId: progress.photoDocumentId,
-    });
-    if (selected.primaryPhotoDocumentId !== progress.photoDocumentId) throw new Error("The profile photo could not be confirmed.");
+    await selectShelterProfilePhoto(animalPath, progress.photoDocumentId);
     progress.photoSelected = true;
   }
 
