@@ -35,8 +35,3 @@ export const sql: NeonQueryFunction<false, false> = new Proxy(
     },
   }
 );
-
-
-// Run related statements on one connection in a single transaction.
-export const sqlTransaction: typeof sql.transaction = (queries, options) =>
-  getSql().transaction(queries, options);

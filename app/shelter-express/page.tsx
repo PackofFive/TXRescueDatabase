@@ -5,7 +5,7 @@ import { awaitingShelterTransferPath, isAwaitingShelterTransfer, isShelterPickup
 
 import { shelterReturnHref } from "@/lib/shelter-return-links";
 
-type DashboardReturn = { id: string; animal_name: string; side: "shelter" | "rescue"; requested_at: string | null; confirmed_at: string | null; cancelled_at: string | null };
+type DashboardReturn = { request_id: string; animal_name: string; side: "shelter" | "rescue"; requested_at: string | null; confirmed_at: string | null; cancelled_at: string | null };
 type Queue={key:string;title:string;description:string;count:number;href:string;urgent?:boolean};
 type RecentTransfer={id:string;animal_name:string;transfer_completed_at:string;receiving_organization_name:string|null;transfer_confirmed_by_email:string|null};
 const C={navy:"#1E3A5F",coral:"#E85C56",red:"#B93A2E",muted:"#4A5D75",border:"#DCE4EC",mint:"#DCF0E8",peach:"#FBE3DA"};
@@ -22,7 +22,7 @@ export default function ShelterExpressDashboard(){
  const followUpCount=pendingTransfers.filter(offer=>isShelterPickupFollowUpDue(offer,now)).length;
  const pendingReturns=returns.filter(record=>record.side==="shelter"&&record.requested_at&&!record.confirmed_at&&!record.cancelled_at);
  setQueues([
-  ...pendingReturns.map(record=>({key:`return-${record.id}`,title:`Confirm return receipt for ${record.animal_name}`,description:"Open the requested return and confirm after the animal arrives.",count:1,href:shelterReturnHref("shelter",record.id),urgent:true})),
+  ...pendingReturns.map(record=>({key:`return-${record.request_id}`,title:`Confirm return receipt for ${record.animal_name}`,description:"Open the requested return and confirm after the animal arrives.",count:1,href:shelterReturnHref("shelter",record.request_id),urgent:true})),
   {key:"deadlines-passed",title:"Deadlines passed",description:"Review published listings and update the deadline or resolve the listing.",count:animals.filter((animal:Parameters<typeof isPublishedUrgentDeadlinePassed>[0])=>isPublishedUrgentDeadlinePassed(animal,now)).length,href:"/shelter-express/animals?filter=deadlines-passed",urgent:true},
   {key:"unpublished",title:"Urgent animals not public yet",description:"Finish or publish these urgent listings so rescue partners can see them.",count:urgent.filter((a:{public_share_enabled:boolean})=>!a.public_share_enabled).length,href:"/shelter-express/animals?filter=unpublished",urgent:true},
  {key:"offers",title:"Rescue and tag offers",description:"Review new or ongoing offers connected to urgent animals.",count:offers.filter((o:{status:string})=>["new","reviewing","contacted"].includes(o.status)).length,href:"/shelter-express/offers",urgent:true},

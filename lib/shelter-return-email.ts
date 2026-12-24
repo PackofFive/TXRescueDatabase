@@ -2,7 +2,7 @@ import { sql } from "./db";
 import { sendPlainTextEmail } from "./email";
 import { shelterReturnHref, type ShelterReturnAction } from "./shelter-return-links";
 
-export async function notifyShelterReturn(transferId: string, action: ShelterReturnAction, origin: string): Promise<boolean> {
+export async function notifyShelterReturn(requestId: string, action: ShelterReturnAction, origin: string): Promise<boolean> {
   const toShelter = action !== "confirm";
   try {
     const [recipient] = await sql`
@@ -17,7 +17,7 @@ export async function notifyShelterReturn(transferId: string, action: ShelterRet
       join organization_memberships membership on membership.org_id =
         case when ${toShelter} then transfer.from_org_id else transfer.to_org_id end
       join users account on account.id = membership.user_id
-      where handback.transfer_id = ${transferId}::uuid
+      where handback.id = ${requestId}::uuid
         and membership.status = 'active' and membership.access_level in ('owner', 'administrator')
         and (not ${toShelter} or membership.shelter_express_access is true)
         and account.status = 'approved' and nullif(trim(account.email), '') is not null
@@ -34,7 +34,7 @@ export async function notifyShelterReturn(transferId: string, action: ShelterRet
 
     const link = new URL("/login", origin);
     link.searchParams.set("portal", toShelter ? "shelter" : "organization");
-    link.searchParams.set("next", shelterReturnHref(toShelter ? "shelter" : "rescue", transferId));
+    link.searchParams.set("next", shelterReturnHref(toShelter ? "shelter" : "rescue", requestId));
     const notices = {
       request: {
         subject: "Animal return requested in Shelter Express",

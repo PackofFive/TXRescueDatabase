@@ -6,13 +6,13 @@ export function shelterReturnsPath(side: ShelterReturnSide) {
   return side === "shelter" ? "/shelter-express/returns" : "/portal/shelter-tags/returns";
 }
 
-export function shelterReturnHref(side: ShelterReturnSide, transferId: string) {
-  return `${shelterReturnsPath(side)}?transferId=${encodeURIComponent(transferId)}`;
+export function shelterReturnHref(side: ShelterReturnSide, requestId: string) {
+  return `${shelterReturnsPath(side)}?requestId=${encodeURIComponent(requestId)}`;
 }
 
 export function isShelterReturnDestination(path: string, portal: string) {
-  const [pathname, query] = path.split("?transferId=");
-  if (!query || !shelterReturnIdPattern.test(query) || path !== `${pathname}?transferId=${query}`) return false;
+  const [pathname, parameter, id] = path.split(/\?(requestId|transferId)=/);
+  if (!id || !shelterReturnIdPattern.test(id) || path !== `${pathname}?${parameter}=${id}`) return false;
   return (portal === "shelter" && pathname === shelterReturnsPath("shelter"))
     || (portal === "organization" && pathname === shelterReturnsPath("rescue"));
 }
