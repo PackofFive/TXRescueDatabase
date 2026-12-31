@@ -20,14 +20,24 @@ export function deadlineSortValue(value: string | null | undefined): number {
   return Number.isFinite(time) ? time : Infinity;
 }
 
-export function isPublishedUrgentDeadlinePassed(animal: {
+type UrgentDeadlineListing = {
   urgency: string | null;
   public_share_enabled: boolean;
   outcome_status: string | null;
   urgent_deadline_at?: string | null;
-}, now: number): boolean {
+};
+
+function isPublishedUrgentListing(animal: UrgentDeadlineListing): boolean {
   return (animal.urgency === "urgent" || animal.urgency === "critical")
     && animal.public_share_enabled
-    && !animal.outcome_status
-    && deadlineSortValue(animal.urgent_deadline_at) <= now;
+    && !animal.outcome_status;
+}
+
+export function isPublishedUrgentDeadlinePassed(animal: UrgentDeadlineListing, now: number): boolean {
+  return isPublishedUrgentListing(animal) && deadlineSortValue(animal.urgent_deadline_at) <= now;
+}
+
+export function isPublishedUrgentDeadlineDueSoon(animal: UrgentDeadlineListing, now: number): boolean {
+  const deadline = deadlineSortValue(animal.urgent_deadline_at);
+  return isPublishedUrgentListing(animal) && deadline > now && deadline <= now + 24 * 60 * 60 * 1000;
 }

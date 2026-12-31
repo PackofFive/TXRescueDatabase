@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
-import {isPublishedUrgentDeadlinePassed} from "@/lib/urgent-deadline";
+import {isPublishedUrgentDeadlineDueSoon, isPublishedUrgentDeadlinePassed} from "@/lib/urgent-deadline";
 import { awaitingShelterTransferPath, isAwaitingShelterTransfer, isShelterPickupFollowUpDue, shelterPickupFollowUpPath, type ShelterPickupOffer } from "@/lib/shelter-tag-pickup";
 
 import { shelterReturnHref } from "@/lib/shelter-return-links";
@@ -26,6 +26,7 @@ export default function ShelterExpressDashboard(){
  setQueues([
   ...pendingReturns.map(record=>({key:`return-${record.request_id}`,title:`Confirm return receipt for ${record.animal_name}`,description:"Open the requested return and confirm after the animal arrives.",count:1,href:shelterReturnHref("shelter",record.request_id),urgent:true})),
   {key:"deadlines-passed",title:"Deadlines passed",description:"Review published listings and update the deadline or resolve the listing.",count:animals.filter((animal:Parameters<typeof isPublishedUrgentDeadlinePassed>[0])=>isPublishedUrgentDeadlinePassed(animal,now)).length,href:"/shelter-express/animals?filter=deadlines-passed",urgent:true},
+  {key:"deadlines-due-soon",title:"Due in the next 24 hours",description:"Review upcoming deadlines and any offers for these published listings.",count:animals.filter((animal:Parameters<typeof isPublishedUrgentDeadlineDueSoon>[0])=>isPublishedUrgentDeadlineDueSoon(animal,now)).length,href:"/shelter-express/animals?filter=deadlines-due-soon",urgent:true},
   {key:"unpublished",title:"Urgent animals not public yet",description:"Finish or publish these urgent listings so rescue partners can see them.",count:urgent.filter((a:{public_share_enabled:boolean})=>!a.public_share_enabled).length,href:"/shelter-express/animals?filter=unpublished",urgent:true},
  {key:"offers",title:"Rescue and tag offers",description:"Review new or ongoing offers connected to urgent animals.",count:offers.filter((o:{status:string})=>["new","reviewing","contacted"].includes(o.status)).length,href:"/shelter-express/offers",urgent:true},
   {key:"coordinate-help",title:"Help offers to coordinate",description:"Follow up with people whose help offers are moving forward.",count:helpToCoordinate.length,href:"/shelter-express/offers?kind=help&view=accepted"},

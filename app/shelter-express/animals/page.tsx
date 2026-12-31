@@ -2,11 +2,11 @@
 // Active and resolved urgent-animal working list.
 import { useEffect,useMemo,useState } from "react";
 import { UrgentDeadline } from "@/app/components/UrgentDeadline";
-import { isPublishedUrgentDeadlinePassed } from "@/lib/urgent-deadline";
+import { deadlineSortValue, isPublishedUrgentDeadlineDueSoon, isPublishedUrgentDeadlinePassed } from "@/lib/urgent-deadline";
 
 const filterLabels = {
  all: "Active", critical: "Critical", urgent: "Urgent", unpublished: "Not public",
- "deadlines-passed": "Deadlines passed", resolved: "Resolved",
+ "deadlines-due-soon": "Due in the next 24 hours", "deadlines-passed": "Deadlines passed", resolved: "Resolved",
 } as const;
 type Filter = keyof typeof filterLabels;
 type Animal={urgent_deadline_at?:string|null;id:string;name:string|null;temporary_name:string|null;species:string|null;breed_or_type:string|null;urgency:string|null;placement:string|null;public_share_enabled:boolean;photo_url:string|null;open_help_offers:number|string;outcome_status:string|null;outcome_date:string|null};
@@ -22,20 +22,26 @@ export default function ShelterExpressPage(){
  const activeUrgent=useMemo(()=>urgent.filter(a=>!a.outcome_status),[urgent]);
  const now=Date.now();
  const passedIds=new Set(activeUrgent.filter(animal=>isPublishedUrgentDeadlinePassed(animal,now)).map(animal=>animal.id));
- const counts={"deadlines-passed":passedIds.size,all:activeUrgent.length,critical:activeUrgent.filter(a=>a.urgency==="critical").length,urgent:activeUrgent.filter(a=>a.urgency==="urgent").length,unpublished:activeUrgent.filter(a=>!a.public_share_enabled).length,resolved:urgent.filter(a=>Boolean(a.outcome_status)).length};
+ const dueSoonIds=new Set(activeUrgent.filter(animal=>isPublishedUrgentDeadlineDueSoon(animal,now)).map(animal=>animal.id));
+ const counts={"deadlines-due-soon":dueSoonIds.size,"deadlines-passed":passedIds.size,all:activeUrgent.length,critical:activeUrgent.filter(a=>a.urgency==="critical").length,urgent:activeUrgent.filter(a=>a.urgency==="urgent").length,unpublished:activeUrgent.filter(a=>!a.public_share_enabled).length,resolved:urgent.filter(a=>Boolean(a.outcome_status)).length};
  const visible=urgent.filter(animal=>{
   if(filter==="resolved")return Boolean(animal.outcome_status);
   if(animal.outcome_status)return false;
   if(filter==="unpublished")return !animal.public_share_enabled;
   if(filter==="deadlines-passed")return passedIds.has(animal.id);
+  if(filter==="deadlines-due-soon")return dueSoonIds.has(animal.id);
   return filter==="all"||animal.urgency===filter;
  }).filter(a=>`${a.name??""} ${a.temporary_name??""} ${a.species??""} ${a.breed_or_type??""} ${a.placement??""}`.toLowerCase().includes(query.toLowerCase()));
+ if(filter==="deadlines-due-soon") {
+  visible.sort((first,second)=>deadlineSortValue(first.urgent_deadline_at)-deadlineSortValue(second.urgent_deadline_at));
+ }
+ const reviewingDeadlines=filter==="deadlines-due-soon"||filter==="deadlines-passed";
  return <div><div style={heading}><div><p style={eyebrow}>Shelter Express</p><h1 style={title}>Urgent Animals</h1><p style={intro}>A focused working list of animals your shelter is actively sharing for rescue intervention.</p></div><a href="/shelter-express/animals/new" style={primary}>+ Add an urgent animal</a></div>
  <section style={stats}><Stat value={counts.all} label="Active urgent listings"/><Stat value={counts.critical} label="Critical" danger/><Stat value={counts.unpublished} label="Not public yet"/></section>
  <section style={tools}><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search name, shelter ID, breed, or placement" style={search}/><div style={filters}>{(Object.keys(filterLabels) as Filter[]).map(key=><button key={key} type="button" aria-pressed={filter===key} onClick={()=>setFilter(key)} style={{...filterButton,...(filter===key?activeFilter:{})}}>{filterLabels[key]} ({counts[key]})</button>)}</div></section>
  {loading?<div style={notice}>Loading urgent animals…</div>:null}{error?<div role="alert" style={{...notice,background:"#FBE3DA",color:C.red}}>{error}</div>:null}{!loading&&!error&&urgent.length===0?<section style={{...notice,background:C.mint}}><h2 style={{margin:"0 0 6px",color:C.navy,fontSize:21}}>No urgent animals are currently listed.</h2><p style={{margin:0,color:C.muted}}>Use Quick Add when an animal needs rescue intervention. You only need the essential information to begin.</p></section>:null}
  {!loading&&!error&&urgent.length>0&&visible.length===0?<div style={notice}>No urgent animals match these filters.</div>:null}
- <div style={{display:"grid",gap:14}}>{visible.map(a=><AnimalCard key={a.id} animal={a} reviewDeadline={filter==="deadlines-passed"}/>)}</div></div>;
+ <div style={{display:"grid",gap:14}}>{visible.map(a=><AnimalCard key={a.id} animal={a} reviewDeadline={reviewingDeadlines}/>)}</div></div>;
 }
 function Stat({value,label,danger=false}:{value:number;label:string;danger?:boolean}){return <div style={stat}><strong style={{fontSize:30,color:danger?C.red:C.navy}}>{value}</strong><span style={{color:C.muted}}>{label}</span></div>}
 function AnimalCard({animal:a,reviewDeadline}:{animal:Animal;reviewDeadline:boolean}){const name=a.name||a.temporary_name||"Unnamed animal",offers=Number(a.open_help_offers||0),critical=a.urgency==="critical",resolved=Boolean(a.outcome_status);return <article style={{...card,borderLeftColor:resolved?C.muted:critical?C.red:C.coral}}>{a.photo_url?<img src={a.photo_url} alt="" style={photo}/>:<div style={{...photo,display:"grid",placeItems:"center",background:"#F4F6F8",fontSize:30}}>🐾</div>}<div style={{minWidth:0,flex:1}}><div style={{display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}><div><h2 style={{margin:0,color:C.navy,fontSize:22}}>{name}</h2><p style={{margin:"5px 0",color:C.muted}}>{[a.species,a.breed_or_type].filter(Boolean).join(" · ")||"Animal details pending"}</p></div><span style={{...badge,color:resolved?C.navy:critical?C.red:C.coral,background:resolved?C.mint:critical?"#F8DFDC":"#FFE7DE"}}>{resolved?a.outcome_status?.replaceAll("_"," "):critical?"Critical":"Urgent"}</span></div><div style={details}><span><strong>Placement:</strong> {a.placement?.replaceAll("_"," ")||"Needs rescue"}</span><span><strong>Public profile:</strong> {a.public_share_enabled?"Active":"Not published"}</span><span><strong>Offers:</strong> {offers}</span></div>{!resolved?<UrgentDeadline value={a.urgent_deadline_at}/>:null}<div style={actions}><a href={`/shelter-express/animals/${a.id}${reviewDeadline?"#urgent-deadline":""}`} style={primary}>{resolved?"View or reopen":reviewDeadline?"Review deadline":"Manage listing"}</a>{a.public_share_enabled?<a href={`/pet/${a.id}`} style={secondary}>View public profile</a>:null}<a href={`/shelter-express/offers?animalId=${encodeURIComponent(a.id)}`} style={secondary}>Review offers</a></div></div></article>}
