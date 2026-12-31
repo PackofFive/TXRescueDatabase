@@ -264,8 +264,9 @@ export default function ShelterOffersPage() {
     </section> : null}
 
     {loading ? <div style={notice}>Loading offers…</div> : null}
-    {!loading && offers.length === 0 ? <div style={{ ...notice, background: C.mint }}><strong>No offers have been submitted yet.</strong><div style={{ marginTop: 5 }}>New help offers will appear here and stay connected to the animal listing.</div></div> : null}
-    {!loading && offers.length > 0 && visibleOffers.length === 0 ? <div style={{ ...notice, background: C.mint }}><strong>You&apos;re all caught up.</strong><div style={{ marginTop: 5 }}>{waitingOnly ? "No approved tags have been waiting 48 hours or more." : "There are no offers in this queue."}</div></div> : null}
+    {!loading && !error && animalId && !selectedAnimalName ? <div style={{ ...notice, background: C.mint }}>No offers for this animal.</div> : null}
+    {!loading && !animalId && offers.length === 0 ? <div style={{ ...notice, background: C.mint }}><strong>No offers have been submitted yet.</strong><div style={{ marginTop: 5 }}>New help offers will appear here and stay connected to the animal listing.</div></div> : null}
+    {!loading && (!animalId || selectedAnimalName) && offers.length > 0 && visibleOffers.length === 0 ? <div style={{ ...notice, background: C.mint }}><strong>You&apos;re all caught up.</strong><div style={{ marginTop: 5 }}>{waitingOnly ? "No approved tags have been waiting 48 hours or more." : "There are no offers in this queue."}</div></div> : null}
 
     <div style={{ display: "grid", gap: 14 }}>{visibleOffers.map((offer) => {
       const isTag = offer.offer_type === "tag_request";

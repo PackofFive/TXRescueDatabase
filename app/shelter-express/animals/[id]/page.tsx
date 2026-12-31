@@ -25,6 +25,7 @@ type Animal={
   closeout_offer_counts?:{tags:number;help:number};
   pending_transfer:{offer_id:string;approved_at:string|null;receiving_organization_id:string;receiving_organization_name:string}|null;
 };
+const unpublishedMessage = "Listing unpublished. Existing offers and approved tags are still open.";
 const C={navy:"#1E3A5F",coral:"#E85C56",muted:"#4A5D75",border:"#DCE4EC",mint:"#DCF0E8",peach:"#FBE3DA"};
 
 export default function ManageShelterAnimalPage(){
@@ -34,6 +35,7 @@ export default function ManageShelterAnimalPage(){
   const [helpInvalid, setHelpInvalid] = useState(false);
   const helpField = useRef<HTMLTextAreaElement>(null);
   const shareHeading = useRef<HTMLHeadingElement>(null);
+  const unpublishedHeading = useRef<HTMLHeadingElement>(null);
   const [helpTypes,setHelpTypes]=useState<UrgentHelpType[]>([]);
   const [deadline,setDeadline]=useState("");
   const [preview, setPreview] = useState<{ deadline: string | null } | null>(null);
@@ -121,7 +123,7 @@ export default function ManageShelterAnimalPage(){
      helpField.current?.focus();
      return;
    }
-   const saveDraft = !animal.outcome_status && (!animal.public_share_enabled || action === "unpublish") && !publish;
+   const saveDraft = !animal.outcome_status && !animal.public_share_enabled && !publish;
    if (publish && replacement) {
      setError("Save the replacement photo before publishing, or clear the file selection.");
      return;
@@ -141,10 +143,20 @@ export default function ManageShelterAnimalPage(){
     }, publish ? "Urgent listing published." : saveDraft ? (documentId ? "Draft saved. The listing and photo are private." : "Draft saved privately.") : "Urgent listing updated.");
    } catch (reason) { setError(reason instanceof Error ? reason.message : "Enter a valid deadline."); }
   }
+  function temporarilyUnpublish() {
+    if (!animal?.public_share_enabled || animal.outcome_status || saving || photoSaving) return;
+    if (!window.confirm("Unpublish temporarily? The listing and photo will be hidden and new offers will stop. Existing offers and approved tags will stay open. You can publish again when ready.")) return;
+    void patch({
+      publicShareEnabled: false,
+      shelterPhoto: { documentId: animal.photo?.document_id ?? null, visibility: "private", expectedPublished: true },
+    }, unpublishedMessage);
+  }
+
   async function close(){if(!window.confirm(`Close this urgent listing? It will be removed from public view. ${animal?.closeout_offer_counts?.tags??0} open rescue tag request(s) and ${animal?.closeout_offer_counts?.help??0} open help offer(s) will close and stay in history.`))return;setSaving(true);setError("");setMessage("");try{const outcomeDate=new Date().toISOString().slice(0,10);const response=await fetch(`/api/animals/${encodeURIComponent(id)}/outcome`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({outcomeType:outcome,outcomeDate,closeUrgentListing:true,notes:outcomeMessage||null})});const data=await response.json();if(!response.ok)throw new Error(data.error??"The listing could not be closed.");setAnimal(current=>current?{...current,outcome_status:outcome,outcome_date:outcomeDate,public_share_enabled:false,public_outcome_message:outcomeMessage||null}:current);setMessage(data.closureEmailFailures ? "Listing closed and moved to Resolved. Some closure emails could not be sent. See the affected offers’ private activity." : "Listing closed and moved to Resolved.");}catch(reason){setError(reason instanceof Error?reason.message:"The listing could not be closed.");}finally{setSaving(false);}}
   async function reopen(){setSaving(true);setError("");setMessage("");try{const response=await fetch(`/api/animals/${encodeURIComponent(id)}/outcome`,{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({reason:"Urgent shelter listing reopened"})});const data=await response.json();if(!response.ok)throw new Error(data.error??"The listing could not be reopened.");await patch({publicOutcomeMessage:null,urgency,publicShareEnabled:false},"Urgent listing reopened. The previous resolution remains in its history.");}catch(reason){setError(reason instanceof Error?reason.message:"The listing could not be reopened.");setSaving(false);}}
   useEffect(() => {
     if (message === "Urgent listing published.") shareHeading.current?.focus();
+    if (message === unpublishedMessage) unpublishedHeading.current?.focus();
   }, [message]);
 
   function buildPost(publicUrl: string) {
@@ -185,6 +197,11 @@ export default function ManageShelterAnimalPage(){
       <p style={smallText}>Copy a ready-to-use link or social post.</p>
       <UrgentListingShare key={`${id}:${animal.updated_at ?? ""}`} animalId={id} buildPost={buildPost}/>
     </section> : null}
+    {isDraft && !preview ? <section aria-labelledby="unpublished-listing" style={panel}>
+      <h2 id="unpublished-listing" ref={unpublishedHeading} tabIndex={-1} style={sectionTitle}>Unpublished</h2>
+      <p style={smallText}>This listing is private. New offers are paused, and existing offers and approved tags stay open.</p>
+      <a href={`/shelter-express/offers?animalId=${encodeURIComponent(id)}&view=all`} style={{ ...shareSecondary, textDecoration: "none" }}>Review existing offers</a>
+    </section> : null}
     {pendingTransfer?<section style={{...panel,background:C.mint,borderLeft:`5px solid ${C.coral}`}}><h2 style={sectionTitle}>Awaiting transfer to {pendingTransfer.receiving_organization_name}</h2><p style={smallText}>{pendingTransfer.approved_at ? `This rescue tag was approved ${new Date(pendingTransfer.approved_at).toLocaleString()}. ` : ""}Keep this urgent listing open until the receiving rescue confirms physical custody. To cancel the handoff, withdraw approval under Rescue &amp; Tag Offers.</p><a href={`/shelter-express/offers?offerId=${encodeURIComponent(pendingTransfer.offer_id)}`} style={{...primary,textDecoration:"none"}}>View approved tag</a></section>:null}
     <div hidden={Boolean(preview)}>
     <form onSubmit={save} style={panel}><h2 style={sectionTitle}>Listing details</h2><div style={twoColumns}><label style={label}>Name or nickname<input value={name} onChange={e=>setName(e.target.value)} style={input}/></label><label style={label}>Shelter ID<input value={shelterId} onChange={e=>setShelterId(e.target.value)} style={input}/></label></div><div style={twoColumns}><label style={label}>Species<select value={species} onChange={e=>setSpecies(e.target.value)} style={input}><option>Dog</option><option>Cat</option><option>Other</option></select></label><label style={label}>Urgency<select value={urgency} onChange={e=>setUrgency(e.target.value)} style={input}><option value="urgent">Urgent</option><option value="critical">Critical</option></select></label></div><label style={label}>Breed or description<input value={breed} onChange={e=>setBreed(e.target.value)} style={input}/></label><div id="urgent-deadline" style={{scrollMarginTop:160}}><DeadlineField value={deadline} onChange={setDeadline}/></div><label style={label}>Public summary<textarea rows={3} value={summary} onChange={e=>setSummary(e.target.value)} style={input}/></label>
@@ -222,7 +239,7 @@ export default function ManageShelterAnimalPage(){
           <button type="submit" value="publish" disabled={busy} style={primary}>Publish listing</button>
         </> : <>
           <button type="submit" disabled={busy} style={primary}>Save listing</button>
-          {!resolved ? <button type="submit" value="unpublish" disabled={busy} style={shareSecondary}>Unpublish listing</button> : null}
+          {!resolved ? <button type="button" onClick={temporarilyUnpublish} disabled={busy} style={shareSecondary}>Unpublish temporarily</button> : null}
         </>}
       </div></form>
     </div>
@@ -252,7 +269,7 @@ export default function ManageShelterAnimalPage(){
         setPreview(null);
       }} style={primary}>Back to editing</button>
     </section> : null}
-    {!preview&&!resolved&&!pendingTransfer?<section style={{...panel,borderColor:"#E9B9B4"}}><h2 style={sectionTitle}>Close urgent listing</h2><p style={smallText}>Use this when the animal no longer needs an active urgent listing. Closing does not transfer legal custody.</p><label style={label}>Resolution<select value={outcome} onChange={e=>setOutcome(e.target.value)} style={input}><option value="transferred">Transferred to rescue</option><option value="adopted">Adopted</option><option value="returned_to_owner">Returned to owner</option><option value="no_longer_urgent">No longer urgent</option><option value="euthanized">Euthanized</option><option value="other">Other</option></select></label><label style={label}>Optional public outcome message<textarea rows={3} value={outcomeMessage} onChange={e=>setOutcomeMessage(e.target.value)} style={input}/></label><button type="button" onClick={close} disabled={saving} style={danger}>Close and unpublish listing</button></section>:null}
+    {!preview&&!resolved&&!pendingTransfer?<section style={{...panel,borderColor:"#E9B9B4"}}><h2 style={sectionTitle}>Close urgent listing</h2><p style={smallText}>Use this to record an outcome, close open offers and tag requests, and send closure updates. Use Unpublish temporarily to pause new offers while keeping existing ones open.</p><label style={label}>Resolution<select value={outcome} onChange={e=>setOutcome(e.target.value)} style={input}><option value="transferred">Transferred to rescue</option><option value="adopted">Adopted</option><option value="returned_to_owner">Returned to owner</option><option value="no_longer_urgent">No longer urgent</option><option value="euthanized">Euthanized</option><option value="other">Other</option></select></label><label style={label}>Optional public outcome message<textarea rows={3} value={outcomeMessage} onChange={e=>setOutcomeMessage(e.target.value)} style={input}/></label><button type="button" onClick={close} disabled={saving} style={danger}>Close and unpublish listing</button></section>:null}
   </div>;
 }
 

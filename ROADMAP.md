@@ -182,6 +182,8 @@ Preview listing in the Shelter Express draft editor uses the public urgent card 
 
 Quick Add and the urgent draft editor require a help description to publish. The field shows the error and receives focus while draft saving stays available. Successful publication offers View public listing and Copy public link, including a manual copy fallback. Local checks verified that blank help blocked both editors and direct API publication, and that both editors could publish with help text, open the correct listing, copy the exact URL, and show a selectable fallback. Cloudflare deployed `7de89a1` on December 31, 2026. On the existing Quick Add synthetic draft, Publish listing with blank help showed the field error and focused the field. The saved record was unchanged, and the listing and photo were unavailable publicly. No Neon migration is required.
 
+Unpublish temporarily in Shelter Express confirms that the listing and photo will be hidden and new offers paused while existing offers and approved tags remain open. Unpublished listings show a link to all offers for that animal, including an empty state when it has none. Close urgent listing remains the outcome and notification action. No Neon migration is required.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.
