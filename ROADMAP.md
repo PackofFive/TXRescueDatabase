@@ -178,6 +178,8 @@ Shelter Express Quick Add saves a private draft before uploading or selecting a 
 
 Shelter Express shows the saved photo in the draft editor and lets staff replace it privately on the same record. Save draft and Publish listing are separate actions. Publishing with a selected photo requires choosing Include this photo or Keep it private. The listing and selected photo visibility are saved together, and public cards and profiles omit private photos. Local PostgreSQL checks exercised both publish choices, draft saves, replacement, stale or unauthorized choices, and the public card and profile responses. Cloudflare deployed `663777d` on December 24, 2026. The existing Quick Add synthetic draft loaded its saved private PNG for Test Shelter. With Include this photo selected, Save draft kept the same listing unpublished and the same photo private and visible in the editor. Both public endpoints still returned unavailable. No Neon migration is required.
 
+Preview listing in the Shelter Express draft editor uses the public urgent card layout and the current form edits. Staff can switch photo choices in the preview and return to the same edits with Back to editing. Previewing makes no changes to the saved listing or photo. No Neon migration is required.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.

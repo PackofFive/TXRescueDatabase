@@ -114,7 +114,10 @@ export async function GET(
           a.created_at,
           a.current_org_id,
           a.primary_photo_document_id,
-          organization.name as organization_name
+          organization.name as organization_name,
+          organization.city as organization_city,
+          organization.county as organization_county,
+          organization.state as organization_state
 
         from animals a
         join organizations organization on organization.id = a.current_org_id

@@ -1,5 +1,6 @@
 "use client";
 
+import { UrgentAnimalCard } from "@/app/components/UrgentAnimalCard";
 import { UrgentHelpFields } from "@/app/components/UrgentHelpTypes";
 import { isUrgentHelpType, type UrgentHelpType } from "@/lib/urgent-help";
 
@@ -18,6 +19,7 @@ type Animal={
   urgent_help_types?:string[];
   urgent_deadline_at?:string|null;
   public_name?:string|null;public_species?:string|null;public_breed_or_type?:string|null;organization_name?:string|null;
+  organization_city?: string | null; organization_county?: string | null; organization_state?: string | null;
   closeout_offer_counts?:{tags:number;help:number};
   pending_transfer:{offer_id:string;approved_at:string|null;receiving_organization_id:string;receiving_organization_name:string}|null;
 };
@@ -30,6 +32,10 @@ export default function ManageShelterAnimalPage(){
   const [shareText,setShareText]=useState<{kind:"link"|"post";text:string}|null>(null);
   const [helpTypes,setHelpTypes]=useState<UrgentHelpType[]>([]);
   const [deadline,setDeadline]=useState("");
+  const [preview, setPreview] = useState<{ deadline: string | null } | null>(null);
+  const previewButton = useRef<HTMLButtonElement>(null);
+  const previewHeading = useRef<HTMLHeadingElement>(null);
+  const restorePreviewFocus = useRef(false);
   const [photoVisibility, setPhotoVisibility] = useState<"public" | "private" | null>(null);
   const [replacement, setReplacement] = useState<File | null>(null);
   const replacementInput = useRef<HTMLInputElement>(null);
@@ -44,6 +50,25 @@ export default function ManageShelterAnimalPage(){
       document.getElementById("urgent-help-needed")?.focus();
     }
   }, [loading, id]);
+
+  useEffect(() => {
+    if (preview) previewHeading.current?.focus();
+    else if (restorePreviewFocus.current) {
+      previewButton.current?.focus();
+      restorePreviewFocus.current = false;
+    }
+  }, [preview]);
+
+  function openPreview() {
+    try {
+      const savedDeadline = animal?.urgent_deadline_at ?? null;
+      const previewDeadline = deadline === deadlineInputValue(savedDeadline) ? savedDeadline : deadlineFromInput(deadline);
+      setError("");
+      setPreview({ deadline: previewDeadline });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Enter a valid deadline to preview the listing.");
+    }
+  }
 
   async function patch(body: Record<string, unknown> & { shelterPhoto?: { documentId: string | null; visibility: "public" | "private"; expectedPublished: boolean } }, success: string) {
     setSaving(true);setError("");setMessage("");
@@ -146,6 +171,11 @@ export default function ManageShelterAnimalPage(){
   const isDraft = !resolved && !animal.public_share_enabled;
   const documentId = animal.photo?.document_id;
   const busy = saving || photoSaving;
+  const photoChoices = documentId ? <fieldset style={photoChoice} disabled={busy}>
+    <legend>Photo when publishing</legend>
+    <label style={checkLabel}><input type="radio" name="photo-visibility" checked={photoVisibility === "public"} onChange={() => setPhotoVisibility("public")}/> Include this photo</label>
+    <label style={checkLabel}><input type="radio" name="photo-visibility" checked={photoVisibility === "private"} onChange={() => setPhotoVisibility("private")}/> Keep it private</label>
+  </fieldset> : null;
   return <div><a href="/shelter-express/animals" style={back}>← Back to urgent animals</a><p style={eyebrow}>Shelter Express</p><h1 style={title}>{name||shelterId||"Urgent animal"}</h1><p style={intro}>{resolved?"This listing is resolved and no longer appears publicly. You can review it or reopen it.":"Update the public urgent listing without creating a full shelter-management record."}</p>
     {error?<div role="alert" style={{...notice,background:C.peach,color:"#A9362B"}}>{error}</div>:null}{message?<div role="status" style={{...notice,background:C.mint}}>{message}</div>:null}
     {resolved?<section style={{...panel,background:C.mint}}><h2 style={sectionTitle}>Resolved: {animal.outcome_status?.replaceAll("_"," ")}</h2><p style={smallText}>{animal.outcome_date?`Closed ${new Date(animal.outcome_date).toLocaleDateString()}.`:"This listing is closed."} {animal.public_outcome_message}</p><button onClick={reopen} disabled={saving} style={primary}>Reopen urgent listing</button></section>:null}
@@ -157,6 +187,7 @@ export default function ManageShelterAnimalPage(){
       <textarea readOnly value={shareText.text} rows={shareText.kind==="post"?8:2} onFocus={(event)=>event.currentTarget.select()} style={input}/>
     </label>:null}</section>:null}
     {pendingTransfer?<section style={{...panel,background:C.mint,borderLeft:`5px solid ${C.coral}`}}><h2 style={sectionTitle}>Awaiting transfer to {pendingTransfer.receiving_organization_name}</h2><p style={smallText}>{pendingTransfer.approved_at ? `This rescue tag was approved ${new Date(pendingTransfer.approved_at).toLocaleString()}. ` : ""}Keep this urgent listing open until the receiving rescue confirms physical custody. To cancel the handoff, withdraw approval under Rescue &amp; Tag Offers.</p><a href={`/shelter-express/offers?offerId=${encodeURIComponent(pendingTransfer.offer_id)}`} style={{...primary,textDecoration:"none"}}>View approved tag</a></section>:null}
+    <div hidden={Boolean(preview)}>
     <form onSubmit={save} style={panel}><h2 style={sectionTitle}>Listing details</h2><div style={twoColumns}><label style={label}>Name or nickname<input value={name} onChange={e=>setName(e.target.value)} style={input}/></label><label style={label}>Shelter ID<input value={shelterId} onChange={e=>setShelterId(e.target.value)} style={input}/></label></div><div style={twoColumns}><label style={label}>Species<select value={species} onChange={e=>setSpecies(e.target.value)} style={input}><option>Dog</option><option>Cat</option><option>Other</option></select></label><label style={label}>Urgency<select value={urgency} onChange={e=>setUrgency(e.target.value)} style={input}><option value="urgent">Urgent</option><option value="critical">Critical</option></select></label></div><label style={label}>Breed or description<input value={breed} onChange={e=>setBreed(e.target.value)} style={input}/></label><div id="urgent-deadline" style={{scrollMarginTop:160}}><DeadlineField value={deadline} onChange={setDeadline}/></div><label style={label}>Public summary<textarea rows={3} value={summary} onChange={e=>setSummary(e.target.value)} style={input}/></label>
       <div id="urgent-help-needed" tabIndex={-1} style={{scrollMarginTop:160}}>
         <p>Clear a help type once help is confirmed, then save the listing. The original offer stays in Rescue &amp; Tag Offers.</p>
@@ -175,23 +206,47 @@ export default function ManageShelterAnimalPage(){
             }} style={input}/>
           </label>
           {replacement ? <button type="button" disabled={busy} onClick={() => void replacePhoto()} style={shareSecondary}>{photoSaving ? "Saving photo…" : documentId ? "Replace photo" : "Save photo"}</button> : null}
-          {documentId ? <fieldset style={photoChoice} disabled={busy}>
-            <legend>Photo when publishing</legend>
-            <label style={checkLabel}><input type="radio" name="photo-visibility" checked={photoVisibility === "public"} onChange={() => setPhotoVisibility("public")}/> Include this photo</label>
-            <label style={checkLabel}><input type="radio" name="photo-visibility" checked={photoVisibility === "private"} onChange={() => setPhotoVisibility("private")}/> Keep it private</label>
-          </fieldset> : null}
+          {photoChoices}
         </> : null}
       </section> : null}
       <div style={listingActions}>
         {isDraft ? <>
           <button type="submit" value="draft" disabled={busy} style={shareSecondary}>Save draft</button>
+          <button type="button" ref={previewButton} onClick={openPreview} disabled={busy} style={shareSecondary}>Preview listing</button>
           <button type="submit" value="publish" disabled={busy} style={primary}>Publish listing</button>
         </> : <>
           <button type="submit" disabled={busy} style={primary}>Save listing</button>
           {!resolved ? <button type="submit" value="unpublish" disabled={busy} style={shareSecondary}>Unpublish listing</button> : null}
         </>}
       </div></form>
-    {!resolved&&!pendingTransfer?<section style={{...panel,borderColor:"#E9B9B4"}}><h2 style={sectionTitle}>Close urgent listing</h2><p style={smallText}>Use this when the animal no longer needs an active urgent listing. Closing does not transfer legal custody.</p><label style={label}>Resolution<select value={outcome} onChange={e=>setOutcome(e.target.value)} style={input}><option value="transferred">Transferred to rescue</option><option value="adopted">Adopted</option><option value="returned_to_owner">Returned to owner</option><option value="no_longer_urgent">No longer urgent</option><option value="euthanized">Euthanized</option><option value="other">Other</option></select></label><label style={label}>Optional public outcome message<textarea rows={3} value={outcomeMessage} onChange={e=>setOutcomeMessage(e.target.value)} style={input}/></label><button type="button" onClick={close} disabled={saving} style={danger}>Close and unpublish listing</button></section>:null}
+    </div>
+    {isDraft && preview ? <section aria-labelledby="listing-preview" style={panel}>
+      <h2 id="listing-preview" ref={previewHeading} tabIndex={-1} style={sectionTitle}>Urgent listing preview</h2>
+      <p style={smallText}>This private preview uses your current edits.</p>
+      {photoChoices}
+      <div style={previewCard}>
+        <UrgentAnimalCard photoAlt="Photo as it would appear on the public card" animal={{
+          name: name.trim() || shelterId.trim() || null,
+          species: species.trim() || null,
+          breed_or_type: breed.trim() || null,
+          urgency: urgency === "critical" ? "critical" : "urgent",
+          organization_name: animal.organization_name || "Shelter",
+          organization_city: animal.organization_city ?? null,
+          organization_county: animal.organization_county ?? null,
+          organization_state: animal.organization_state ?? null,
+          urgent_deadline_at: preview.deadline,
+          urgent_help_types: helpTypes,
+          public_need: need.trim() || null,
+          public_summary: summary.trim() || null,
+          photo_url: documentId && photoVisibility === "public" ? shelterProfilePhotoUrl(animalPath, documentId) : null,
+        }}/>
+      </div>
+      <button type="button" onClick={() => {
+        restorePreviewFocus.current = true;
+        setPreview(null);
+      }} style={primary}>Back to editing</button>
+    </section> : null}
+    {!preview&&!resolved&&!pendingTransfer?<section style={{...panel,borderColor:"#E9B9B4"}}><h2 style={sectionTitle}>Close urgent listing</h2><p style={smallText}>Use this when the animal no longer needs an active urgent listing. Closing does not transfer legal custody.</p><label style={label}>Resolution<select value={outcome} onChange={e=>setOutcome(e.target.value)} style={input}><option value="transferred">Transferred to rescue</option><option value="adopted">Adopted</option><option value="returned_to_owner">Returned to owner</option><option value="no_longer_urgent">No longer urgent</option><option value="euthanized">Euthanized</option><option value="other">Other</option></select></label><label style={label}>Optional public outcome message<textarea rows={3} value={outcomeMessage} onChange={e=>setOutcomeMessage(e.target.value)} style={input}/></label><button type="button" onClick={close} disabled={saving} style={danger}>Close and unpublish listing</button></section>:null}
   </div>;
 }
 
@@ -204,3 +259,5 @@ const photoHeading: React.CSSProperties = { margin: 0, color: C.navy };
 const photoPreview: React.CSSProperties = { width: 180, maxWidth: "100%", height: 140, objectFit: "contain", background: "#F4F6F8", border: `1px solid ${C.border}` };
 const photoChoice: React.CSSProperties = { display: "grid", gap: 8, border: `1px solid ${C.border}`, color: C.navy, margin: 0, padding: 12 };
 const listingActions: React.CSSProperties = { display: "flex", gap: 10, flexWrap: "wrap" };
+
+const previewCard: React.CSSProperties = { width: "100%", maxWidth: 420 };

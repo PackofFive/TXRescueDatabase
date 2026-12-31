@@ -1,22 +1,14 @@
 "use client";
 
-import { UrgentHelpNeeds } from "@/app/components/UrgentHelpTypes";
+import { UrgentAnimalCard, type UrgentAnimalCardData } from "@/app/components/UrgentAnimalCard";
 import { isUrgentHelpType, urgentHelpTypes } from "@/lib/urgent-help";
 
-import { UrgentDeadline } from "@/app/components/UrgentDeadline";
 import { deadlineSortValue } from "@/lib/urgent-deadline";
 
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
-type Animal = {
-  id: string; name: string | null; species: string | null; breed_or_type: string | null;
-  urgent_help_types?: string[];
-  urgent_deadline_at?: string | null;
-  urgency: "urgent" | "critical"; public_summary: string | null; public_need: string | null;
-  photo_url: string | null; organization_id: string; organization_name: string;
-  organization_city: string | null; organization_county: string | null; organization_state: string | null;
-};
+type Animal = UrgentAnimalCardData & { id: string; organization_id: string };
 
 const unlistedCounty = "__unlisted";
 const filterKeys = ["q", "species", "county", "priority", "sort", "help"] as const;
@@ -146,16 +138,8 @@ export default function UrgentShelterAnimalsPage() {
     {error ? <div role="alert" style={errorBox}>{error}</div> : null}
     {!loading && !error ? <p style={count}>Showing {visible.length} of {animals.length} urgent shelter animals</p> : null}
     {!loading && !error && visible.length === 0 ? <div style={empty}>No published urgent shelter animals match this view right now.</div> : null}
-    <div style={grid}>{visible.map((animal) => <article key={animal.id} style={{ ...card, borderTopColor: animal.urgency === "critical" ? C.red : C.coral }}>
-      {animal.photo_url ? <img src={animal.photo_url} alt="" style={photo}/> : <div style={{ ...photo, display: "grid", placeItems: "center", background: "#F3F6F8", fontSize: 36 }}>🐾</div>}
-      <div style={cardBody}><div style={cardHead}><h2 style={cardTitle}>{animal.name || "Unnamed animal"}</h2><span style={{ ...badge, color: animal.urgency === "critical" ? C.red : "#A7472E" }}>{animal.urgency.toUpperCase()}</span></div>
-      <p style={meta}>{[animal.species, animal.breed_or_type].filter(Boolean).join(" · ") || "Animal details pending"}</p>
-      <p style={shelter}>{animal.organization_name}</p><p style={meta}>{[animal.organization_city, animal.organization_county, animal.organization_state].filter(Boolean).join(" · ")}</p>
-      <UrgentDeadline value={animal.urgent_deadline_at}/>
-      <UrgentHelpNeeds value={animal.urgent_help_types}/>
-      {animal.public_need ? <p style={need}>{animal.public_need}</p> : animal.public_summary ? <p style={need}>{animal.public_summary}</p> : null}
-      <a href={`/pet/${encodeURIComponent(animal.id)}?returnTo=${encodeURIComponent(listUrl)}`} style={primary}>View Animal &amp; Ways to Help</a></div>
-    </article>)}</div>
+    <div style={grid}>{visible.map((animal) => <UrgentAnimalCard key={animal.id} animal={animal}
+      href={`/pet/${encodeURIComponent(animal.id)}?returnTo=${encodeURIComponent(listUrl)}`}/>)}</div>
   </section>;
 }
 
@@ -170,15 +154,5 @@ const filters: React.CSSProperties = { display: "flex", gap: 7, flexWrap: "wrap"
 const filterButton: React.CSSProperties = { padding: "9px 13px", border: `1px solid ${C.border}`, borderRadius: 999, fontWeight: 800, cursor: "pointer" };
 const count: React.CSSProperties = { color: C.muted, fontSize: 13 };
 const grid: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 310px), 1fr))", gap: 16, marginTop: 14 };
-const card: React.CSSProperties = { background: C.white, border: `1px solid ${C.border}`, borderTop: "5px solid", borderRadius: 10, overflow: "hidden" };
-const photo: React.CSSProperties = { width: "100%", height: 210, objectFit: "cover" };
-const cardBody: React.CSSProperties = { padding: 17 };
-const cardHead: React.CSSProperties = { display: "flex", justifyContent: "space-between", gap: 10, alignItems: "start" };
-const cardTitle: React.CSSProperties = { margin: 0, color: C.navy, fontSize: 22 };
-const badge: React.CSSProperties = { background: "#FFE7DE", borderRadius: 999, padding: "5px 8px", fontSize: 10, fontWeight: 900, letterSpacing: ".05em" };
-const meta: React.CSSProperties = { margin: "5px 0", color: C.muted, fontSize: 13 };
-const shelter: React.CSSProperties = { margin: "14px 0 0", color: C.navy, fontWeight: 850 };
-const need: React.CSSProperties = { color: C.muted, lineHeight: 1.5, whiteSpace: "pre-line", display: "-webkit-box", WebkitLineClamp: 4, WebkitBoxOrient: "vertical", overflow: "hidden" };
-const primary: React.CSSProperties = { display: "inline-block", marginTop: 8, padding: "10px 13px", background: C.navy, color: C.white, textDecoration: "none", fontWeight: 850, borderRadius: 7 };
 const empty: React.CSSProperties = { padding: 22, marginTop: 15, background: C.mint, border: `1px solid ${C.border}`, color: C.navy };
 const errorBox: React.CSSProperties = { padding: 18, marginTop: 15, background: "#FFF0ED", border: "1px solid #E7B6AF", color: C.red };
