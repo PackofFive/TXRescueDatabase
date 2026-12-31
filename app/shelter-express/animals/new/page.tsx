@@ -4,8 +4,7 @@ import { UrgentHelpFields } from "@/app/components/UrgentHelpTypes";
 import { hasUrgentHelpDescription, urgentHelpDescriptionRequired, type UrgentHelpType } from "@/lib/urgent-help";
 import { UrgentListingShare } from "@/app/components/UrgentListingShare";
 
-import { DeadlineField } from "@/app/components/UrgentDeadline";
-import { deadlineFromInput } from "@/lib/urgent-deadline";
+import { DeadlineField, type DeadlineFieldHandle } from "@/app/components/UrgentDeadline";
 
 import { useRef, useState } from "react";
 import { saveShelterQuickAdd, type QuickAddProgress } from "@/lib/shelter-quick-add";
@@ -25,7 +24,7 @@ export default function ShelterExpressNewAnimalPage() {
   const [helpInvalid, setHelpInvalid] = useState(false);
   const helpField = useRef<HTMLTextAreaElement>(null);
   const [helpTypes,setHelpTypes]=useState<UrgentHelpType[]>([]);
-  const [deadline, setDeadline] = useState("");
+  const deadlineField = useRef<DeadlineFieldHandle>(null);
   const [photo, setPhoto] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -57,7 +56,7 @@ export default function ShelterExpressNewAnimalPage() {
     setError("");
     setWithoutPhoto(skipPhoto);
     try {
-      const urgentDeadlineAt = deadlineFromInput(deadline);
+      const urgentDeadlineAt = deadlineField.current?.read() ?? null;
       setIntent(publish);
       const id = await saveShelterQuickAdd(progress.current, {
         intake: {
@@ -120,7 +119,7 @@ export default function ShelterExpressNewAnimalPage() {
           <span id="quick-add-help-hint" style={hint}>Required to publish. Optional when saving a draft.</span>
           {helpInvalid ? <span id="quick-add-help-error" role="alert" style={fieldError}>{urgentHelpDescriptionRequired}</span> : null}
         </div>
-        <DeadlineField value={deadline} onChange={setDeadline}/>
+        <DeadlineField ref={deadlineField}/>
         </fieldset>
         <label style={label}>Photo<input type="file" accept="image/jpeg,image/png,image/webp" disabled={saving || Boolean(recovery && (recovery !== "photo" || withoutPhoto))} onChange={(event) => {
           setPhoto(event.target.files?.[0] ?? null);

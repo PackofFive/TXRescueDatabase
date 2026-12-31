@@ -5,8 +5,7 @@ import { UrgentAnimalCard } from "@/app/components/UrgentAnimalCard";
 import { UrgentHelpFields } from "@/app/components/UrgentHelpTypes";
 import { hasUrgentHelpDescription, isUrgentHelpType, urgentHelpDescriptionRequired, type UrgentHelpType } from "@/lib/urgent-help";
 
-import { DeadlineField } from "@/app/components/UrgentDeadline";
-import { deadlineFromInput, deadlineInputValue } from "@/lib/urgent-deadline";
+import { DeadlineField, type DeadlineFieldHandle } from "@/app/components/UrgentDeadline";
 
 import { useEffect, useRef, useState } from "react";
 import { selectShelterProfilePhoto, shelterProfilePhotoUrl, uploadShelterProfilePhoto } from "@/lib/shelter-profile-photo";
@@ -37,7 +36,7 @@ export default function ManageShelterAnimalPage(){
   const shareHeading = useRef<HTMLHeadingElement>(null);
   const unpublishedHeading = useRef<HTMLHeadingElement>(null);
   const [helpTypes,setHelpTypes]=useState<UrgentHelpType[]>([]);
-  const [deadline,setDeadline]=useState("");
+  const deadlineField = useRef<DeadlineFieldHandle>(null);
   const [preview, setPreview] = useState<{ deadline: string | null } | null>(null);
   const previewButton = useRef<HTMLButtonElement>(null);
   const previewHeading = useRef<HTMLHeadingElement>(null);
@@ -49,7 +48,7 @@ export default function ManageShelterAnimalPage(){
   const [photoSaving, setPhotoSaving] = useState(false);
   const [name,setName]=useState(""),[shelterId,setShelterId]=useState(""),[species,setSpecies]=useState("Dog"),[breed,setBreed]=useState(""),[urgency,setUrgency]=useState("urgent"),[summary,setSummary]=useState(""),[need,setNeed]=useState(""),[externalUrl,setExternalUrl]=useState(""),[outcome,setOutcome]=useState("transferred"),[outcomeMessage,setOutcomeMessage]=useState("");
 
-  useEffect(()=>{fetch(`/api/animals/${encodeURIComponent(id)}`,{cache:"no-store"}).then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error??"Listing could not be loaded.");const value=data.animal as Animal;setAnimal(value);setHelpTypes((value.urgent_help_types??[]).filter(isUrgentHelpType));setDeadline(deadlineInputValue(value.urgent_deadline_at));setName(value.name??"");setShelterId(value.temporary_name??"");setSpecies(value.species??"Dog");setBreed(value.breed_or_type??"");setUrgency(value.urgency??"urgent");setSummary(value.public_summary??"");setNeed(value.public_need??"");setExternalUrl(value.external_listing_url??"");setOutcome(value.outcome_status??"transferred");setOutcomeMessage(value.public_outcome_message??"");}).catch(reason=>setError(reason instanceof Error?reason.message:"Listing could not be loaded.")).finally(()=>setLoading(false));},[id]);
+  useEffect(()=>{fetch(`/api/animals/${encodeURIComponent(id)}`,{cache:"no-store"}).then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error??"Listing could not be loaded.");const value=data.animal as Animal;setAnimal(value);setHelpTypes((value.urgent_help_types??[]).filter(isUrgentHelpType));setName(value.name??"");setShelterId(value.temporary_name??"");setSpecies(value.species??"Dog");setBreed(value.breed_or_type??"");setUrgency(value.urgency??"urgent");setSummary(value.public_summary??"");setNeed(value.public_need??"");setExternalUrl(value.external_listing_url??"");setOutcome(value.outcome_status??"transferred");setOutcomeMessage(value.public_outcome_message??"");}).catch(reason=>setError(reason instanceof Error?reason.message:"Listing could not be loaded.")).finally(()=>setLoading(false));},[id]);
 
   useEffect(() => {
     if (!loading && window.location.hash === "#urgent-help-needed") {
@@ -67,8 +66,7 @@ export default function ManageShelterAnimalPage(){
 
   function openPreview() {
     try {
-      const savedDeadline = animal?.urgent_deadline_at ?? null;
-      const previewDeadline = deadline === deadlineInputValue(savedDeadline) ? savedDeadline : deadlineFromInput(deadline);
+      const previewDeadline = deadlineField.current?.read() ?? null;
       setError("");
       setPreview({ deadline: previewDeadline });
     } catch (reason) {
@@ -133,8 +131,9 @@ export default function ManageShelterAnimalPage(){
      return;
    }
    try {
-    const urgentDeadlineAt=deadline===deadlineInputValue(animal?.urgent_deadline_at)
-      ? undefined : deadlineFromInput(deadline);
+    const savedDeadline = animal.urgent_deadline_at ?? null;
+    const selectedDeadline = deadlineField.current?.read() ?? null;
+    const urgentDeadlineAt = selectedDeadline === savedDeadline ? undefined : selectedDeadline;
     void patch({urgentHelpTypes:helpTypes,urgentDeadlineAt,name,temporaryName:shelterId,species,breedOrType:breed,urgency,publicSummary:summary,publicNeed:need,externalListingUrl:externalUrl||null,publicSyncFields:["name","species","breed_or_type"],
       ...(publish || saveDraft ? {
         publicShareEnabled: publish,
@@ -204,7 +203,7 @@ export default function ManageShelterAnimalPage(){
     </section> : null}
     {pendingTransfer?<section style={{...panel,background:C.mint,borderLeft:`5px solid ${C.coral}`}}><h2 style={sectionTitle}>Awaiting transfer to {pendingTransfer.receiving_organization_name}</h2><p style={smallText}>{pendingTransfer.approved_at ? `This rescue tag was approved ${new Date(pendingTransfer.approved_at).toLocaleString()}. ` : ""}Keep this urgent listing open until the receiving rescue confirms physical custody. To cancel the handoff, withdraw approval under Rescue &amp; Tag Offers.</p><a href={`/shelter-express/offers?offerId=${encodeURIComponent(pendingTransfer.offer_id)}`} style={{...primary,textDecoration:"none"}}>View approved tag</a></section>:null}
     <div hidden={Boolean(preview)}>
-    <form onSubmit={save} style={panel}><h2 style={sectionTitle}>Listing details</h2><div style={twoColumns}><label style={label}>Name or nickname<input value={name} onChange={e=>setName(e.target.value)} style={input}/></label><label style={label}>Shelter ID<input value={shelterId} onChange={e=>setShelterId(e.target.value)} style={input}/></label></div><div style={twoColumns}><label style={label}>Species<select value={species} onChange={e=>setSpecies(e.target.value)} style={input}><option>Dog</option><option>Cat</option><option>Other</option></select></label><label style={label}>Urgency<select value={urgency} onChange={e=>setUrgency(e.target.value)} style={input}><option value="urgent">Urgent</option><option value="critical">Critical</option></select></label></div><label style={label}>Breed or description<input value={breed} onChange={e=>setBreed(e.target.value)} style={input}/></label><div id="urgent-deadline" style={{scrollMarginTop:160}}><DeadlineField value={deadline} onChange={setDeadline}/></div><label style={label}>Public summary<textarea rows={3} value={summary} onChange={e=>setSummary(e.target.value)} style={input}/></label>
+    <form onSubmit={save} style={panel}><h2 style={sectionTitle}>Listing details</h2><div style={twoColumns}><label style={label}>Name or nickname<input value={name} onChange={e=>setName(e.target.value)} style={input}/></label><label style={label}>Shelter ID<input value={shelterId} onChange={e=>setShelterId(e.target.value)} style={input}/></label></div><div style={twoColumns}><label style={label}>Species<select value={species} onChange={e=>setSpecies(e.target.value)} style={input}><option>Dog</option><option>Cat</option><option>Other</option></select></label><label style={label}>Urgency<select value={urgency} onChange={e=>setUrgency(e.target.value)} style={input}><option value="urgent">Urgent</option><option value="critical">Critical</option></select></label></div><label style={label}>Breed or description<input value={breed} onChange={e=>setBreed(e.target.value)} style={input}/></label><div id="urgent-deadline" style={{scrollMarginTop:160}}><DeadlineField key={id} ref={deadlineField} savedDeadline={animal.urgent_deadline_at ?? null} disabled={busy}/></div><label style={label}>Public summary<textarea rows={3} value={summary} onChange={e=>setSummary(e.target.value)} style={input}/></label>
       <div id="urgent-help-needed" tabIndex={-1} style={{scrollMarginTop:160}}>
         <p>Clear a help type once help is confirmed, then save the listing. The original offer stays in Rescue &amp; Tag Offers.</p>
         <UrgentHelpFields value={helpTypes} onChange={setHelpTypes}/>
