@@ -1,6 +1,6 @@
 "use client";
 
-import { isUrgentHelpType } from "@/lib/urgent-help";
+import { isUrgentHelpType, urgentHelpTypes, type UrgentHelpType } from "@/lib/urgent-help";
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
@@ -11,6 +11,7 @@ type Animal = {
   id: string;
   name: string | null;
   tag_pending: boolean;
+  urgent_help_types?: UrgentHelpType[];
   organization: { name: string; type: string | null };
 };
 
@@ -18,6 +19,12 @@ type Account = {
   orgName?: string | null;
   availablePortals?: string[];
 };
+
+function offerTypeLabel(type: UrgentHelpType) {
+  if (type === "rescue_interest") return "General rescue placement inquiry";
+  if (type === "transport") return "Transportation";
+  return urgentHelpTypes.find((option) => option.value === type)?.label ?? "Other help";
+}
 
 const COLORS = {
   navy: "#213F67",
@@ -41,6 +48,7 @@ function OfferHelpForm({ animalId, requestedType, returnValue }: { animalId: str
   const request = useRef<AbortController | null>(null);
   const submissionKey = useRef<string | null>(null);
   const unavailableHeading = useRef<HTMLHeadingElement>(null);
+  const offerTypeSelect = useRef<HTMLSelectElement>(null);
   const [animal, setAnimal] = useState<Animal | null>(null);
   const [loading, setLoading] = useState(Boolean(animalId));
   const [loadProblem, setLoadProblem] = useState<"unavailable" | "failed" | null>(null);
@@ -54,7 +62,13 @@ function OfferHelpForm({ animalId, requestedType, returnValue }: { animalId: str
   const [accountChecked, setAccountChecked] = useState(false);
   const initialType = isUrgentHelpType(requestedType) ? requestedType : "";
   const [offerType, setOfferType] = useState(initialType);
+  const [removedNeed, setRemovedNeed] = useState<UrgentHelpType | null>(null);
   const shelterAnimal = isShelterExpressOrganization(animal?.organization.type);
+  const listedNeeds = shelterAnimal ? animal?.urgent_help_types ?? [] : [];
+  const listedOptions = urgentHelpTypes.filter((option) => listedNeeds.includes(option.value));
+  const otherOptions = urgentHelpTypes.filter((option) =>
+    !listedNeeds.includes(option.value) && (option.value !== removedNeed || option.value === "other")
+  );
   const canRequestRescueTag = Boolean(account?.availablePortals?.includes("organization") && shelterAnimal && !animal?.tag_pending);
 
   useEffect(() => {
@@ -70,14 +84,22 @@ function OfferHelpForm({ animalId, requestedType, returnValue }: { animalId: str
         }
         const data = await response.json();
         if (!signal.aborted) {
-          if (data?.animal) setAnimal(data.animal);
-          else setLoadProblem("failed");
+          if (!data?.animal) {
+            setLoadProblem("failed");
+            return;
+          }
+          const listing = data.animal as Animal;
+          setAnimal(listing);
+          if (isShelterExpressOrganization(listing.organization.type) && initialType && !listing.urgent_help_types?.includes(initialType)) {
+            setRemovedNeed(initialType);
+            setOfferType("");
+          }
         }
       })
       .catch(() => { if (!signal.aborted) setLoadProblem("failed"); })
       .finally(() => { if (!signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [animalId]);
+  }, [animalId, initialType]);
 
   useEffect(() => () => request.current?.abort(), []);
 
@@ -121,12 +143,14 @@ function OfferHelpForm({ animalId, requestedType, returnValue }: { animalId: str
 
     try {
       const form = new FormData(event.currentTarget);
+      const selectedType = form.get("offerType");
+      const listedHelpType = isUrgentHelpType(selectedType) && listedNeeds.includes(selectedType) ? selectedType : null;
       submissionKey.current ??= crypto.randomUUID();
       const response = await fetch(`/api/public/animals/${encodeURIComponent(animalId)}/offers`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal,
-        body: JSON.stringify({ ...Object.fromEntries(form), submissionKey: submissionKey.current }),
+        body: JSON.stringify({ ...Object.fromEntries(form), listedHelpType, submissionKey: submissionKey.current }),
       });
       if (signal.aborted) return;
       if (response.status === 404 || response.status === 410) {
@@ -138,6 +162,15 @@ function OfferHelpForm({ animalId, requestedType, returnValue }: { animalId: str
       if (signal.aborted) return;
       if (response.status >= 500 || (response.ok && !data?.offer?.id)) {
         throw new Error("Submission not confirmed");
+      }
+      if (response.status === 409 && data?.code === "help_need_changed" && listedHelpType) {
+        const currentHelpTypes = Array.isArray(data.currentHelpTypes) ? data.currentHelpTypes.filter(isUrgentHelpType) : [];
+        setAnimal((previous) => previous ? { ...previous, urgent_help_types: currentHelpTypes } : null);
+        setRemovedNeed(listedHelpType);
+        setOfferType("");
+        submissionKey.current = null;
+        offerTypeSelect.current?.focus();
+        return;
       }
       if (!response.ok) {
         setError(data?.error || "Your offer could not be submitted. Please try again.");
@@ -218,16 +251,23 @@ function OfferHelpForm({ animalId, requestedType, returnValue }: { animalId: str
       {animal.tag_pending?<div style={{padding:16,background:COLORS.mint,border:`1px solid ${COLORS.border}`,color:COLORS.navy,lineHeight:1.5}}><strong>Rescue tag approved.</strong> This animal is awaiting transfer to another rescue. Foster, transport, medical, donation, and other help may still be offered.</div>:null}
 
       <form onSubmit={submit} style={panel}>
+        {removedNeed && <p id="changed-help-need" role="status" style={{ margin: 0, color: COLORS.navy }}>
+          {offerTypeLabel(removedNeed)} is no longer listed as needed. Choose another way to help.
+        </p>}
         <label style={label}>How can you help? *
-          <select name="offerType" required value={offerType} onChange={(event) => setOfferType(event.target.value)} style={input}>
+          <select name="offerType" ref={offerTypeSelect} required value={offerType}
+            aria-describedby={removedNeed ? "changed-help-need" : undefined}
+            onChange={(event) => setOfferType(event.target.value)} style={input}>
             <option value="" disabled>Select one…</option>
-            <option value="rescue_interest">General rescue placement inquiry</option>
             {canRequestRescueTag ? <option value="tag_request">Rescue tag request</option> : null}
-            <option value="foster">Foster care</option>
-            <option value="transport">Transportation</option>
-            <option value="medical_support">Medical support</option>
-            <option value="donation">Donation or supplies</option>
-            <option value="other">Other help</option>
+            {listedOptions.length > 0 && <optgroup label="Currently requested">
+              {listedOptions.map(({ value }) => <option key={value} value={value}>{offerTypeLabel(value)}</option>)}
+            </optgroup>}
+            {listedOptions.length > 0
+              ? <optgroup label="Other ways to help">
+                  {otherOptions.map(({ value }) => <option key={value} value={value}>{offerTypeLabel(value)}</option>)}
+                </optgroup>
+              : otherOptions.map(({ value }) => <option key={value} value={value}>{offerTypeLabel(value)}</option>)}
           </select>
         </label>
         {shelterAnimal && !isTagRequest && (

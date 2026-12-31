@@ -435,7 +435,9 @@ export default function PublicAnimalPage() {
               ) : null}
 
               <a
-                href={offerHref("foster")}
+                href={isShelterExpressOrganization(animal.organization.type)
+                  ? withAnimalReturn(`/pet/${encodeURIComponent(animalId)}/help`, returnTo)
+                  : offerHref("foster")}
                 style={canRequestRescueTag && !animal.tag_pending ? secondaryButton : primaryButton}
               >
                 Offer Foster / Other Help

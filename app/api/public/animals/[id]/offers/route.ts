@@ -3,6 +3,7 @@ import { sql } from "@/lib/db";
 import { AuthError, createVisitorOfferStatusToken, requireOrgAccess, requireUser } from "@/lib/auth";
 import { notifyShelterOfNewOffer } from "@/lib/shelter-offer-email";
 import { sendVisitorOfferEmail } from "@/lib/visitor-offer-email";
+import { isUrgentHelpType } from "@/lib/urgent-help";
 import { isRescueManagerOrganization, isShelterExpressOrganization } from "@/lib/organization-types";
 
 export const runtime = "edge";
@@ -18,6 +19,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!valid.includes(offerType)) return NextResponse.json({ error: "Please choose how you can help." }, { status: 400 });
     if (!contactName?.trim() || !contactEmail?.trim() || !contactPhone?.trim()) {
       return NextResponse.json({ error: "Name, email, and phone are required." }, { status: 400 });
+    }
+    const listedHelpType = body?.listedHelpType ?? null;
+    if (listedHelpType !== null && (!isUrgentHelpType(listedHelpType) || listedHelpType !== offerType)) {
+      return NextResponse.json({ error: "Choose a valid help type for this offer." }, { status: 400, headers: noStore });
     }
     const submissionKey = body?.submissionKey ?? null;
     if (submissionKey !== null && (typeof submissionKey !== "string"
@@ -119,9 +124,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const statusToken = offerType === "tag_request" ? null : await createVisitorOfferStatusToken(offerId);
     const listing = available[0];
     const shelterListing = isShelterExpressOrganization(listing.org_type);
-    const rows = await sql`
+    const requestedNeed = shelterListing ? listedHelpType : null;
+    const [result] = await sql`
       with current_listing as (
-        select animal.id, animal.current_org_id
+        select animal.id, animal.current_org_id, animal.urgent_help_types
         from animals animal
         join organizations organization on organization.id = animal.current_org_id
         where animal.id = ${animalId}::uuid
@@ -129,19 +135,34 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           and animal.public_share_enabled = true and animal.outcome_status is null
           and organization.archived_at is null
         for share of animal
+      ), saved_offer as (
+        insert into animal_help_offers
+          (id, animal_id, offer_type, contact_name, contact_email, contact_phone, city, postal_code, availability, household_info, message, requesting_org_id, requesting_user_id, source_org_id, submission_key)
+        select ${offerId}::uuid, current_listing.id, ${offerType}, ${contactName.trim()}, ${contactEmail.trim()}, ${contactPhone.trim()},
+           ${city || null}, ${postalCode || null}, ${availability || null},
+           ${["rescue_interest", "tag_request"].includes(offerType) ? `Rescue organization: ${verifiedOrganizationName ?? organizationName.trim()}${householdInfo?.trim() ? `\n\n${householdInfo.trim()}` : ""}` : householdInfo || null},
+           ${message || null}, ${requestingOrgId}::uuid, ${requestingUserId}::uuid,
+           case when ${shelterListing} then current_listing.current_org_id end, ${submissionKey}::uuid
+        from current_listing
+        where ${requestedNeed}::text is null or ${requestedNeed}::text = any(current_listing.urgent_help_types)
+        on conflict (animal_id, submission_key) where submission_key is not null do nothing
+        returning id, status, created_at
       )
-      insert into animal_help_offers
-        (id, animal_id, offer_type, contact_name, contact_email, contact_phone, city, postal_code, availability, household_info, message, requesting_org_id, requesting_user_id, source_org_id, submission_key)
-      select ${offerId}::uuid, current_listing.id, ${offerType}, ${contactName.trim()}, ${contactEmail.trim()}, ${contactPhone.trim()},
-         ${city || null}, ${postalCode || null}, ${availability || null},
-         ${["rescue_interest", "tag_request"].includes(offerType) ? `Rescue organization: ${verifiedOrganizationName ?? organizationName.trim()}${householdInfo?.trim() ? `\n\n${householdInfo.trim()}` : ""}` : householdInfo || null},
-         ${message || null}, ${requestingOrgId}::uuid, ${requestingUserId}::uuid,
-         case when ${shelterListing} then current_listing.current_org_id end, ${submissionKey}::uuid
-      from current_listing
-      on conflict (animal_id, submission_key) where submission_key is not null do nothing
-      returning id, status, created_at
+      select row_to_json(saved_offer) as offer, current_listing.urgent_help_types
+      from current_listing left join saved_offer on true
     `;
-    if (!rows[0]) return (await savedSubmission()) ?? NextResponse.json({ error: "Animal profile is not available." }, { status: 404 });
+    if (!result?.offer) {
+      const confirmed = await savedSubmission();
+      if (confirmed) return confirmed;
+      if (result && requestedNeed) {
+        return NextResponse.json({
+          error: "This help type is no longer listed as needed.",
+          code: "help_need_changed",
+          currentHelpTypes: (result.urgent_help_types ?? []).filter(isUrgentHelpType),
+        }, { status: 409, headers: noStore });
+      }
+      return NextResponse.json({ error: "Animal profile is not available." }, { status: 404, headers: noStore });
+    }
     const notifyShelter = shelterListing
       && (listing.urgency === "urgent" || listing.urgency === "critical");
     const [emailSent] = await Promise.all([
@@ -164,7 +185,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       await sql`update animal_help_offers set visitor_receipt_sent = ${emailSent} where id = ${offerId}::uuid`
         .catch(() => console.warn("Visitor offer receipt status could not be saved."));
     }
-    return NextResponse.json({ offer: rows[0], statusToken, emailSent }, { status: 201, headers: noStore });
+    return NextResponse.json({ offer: result.offer, statusToken, emailSent }, { status: 201, headers: noStore });
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
