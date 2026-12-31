@@ -1,8 +1,9 @@
 "use client";
 
+import { UrgentListingShare } from "@/app/components/UrgentListingShare";
 import { UrgentAnimalCard } from "@/app/components/UrgentAnimalCard";
 import { UrgentHelpFields } from "@/app/components/UrgentHelpTypes";
-import { isUrgentHelpType, type UrgentHelpType } from "@/lib/urgent-help";
+import { hasUrgentHelpDescription, isUrgentHelpType, urgentHelpDescriptionRequired, type UrgentHelpType } from "@/lib/urgent-help";
 
 import { DeadlineField } from "@/app/components/UrgentDeadline";
 import { deadlineFromInput, deadlineInputValue } from "@/lib/urgent-deadline";
@@ -16,6 +17,7 @@ type Animal={
   urgency:string|null;public_share_enabled:boolean;public_summary:string|null;public_need:string|null;
   external_listing_url:string|null;outcome_status:string|null;outcome_date:string|null;public_outcome_message:string|null;
   photo?: { document_id: string | null; visibility: string | null } | null;
+  updated_at?: string;
   urgent_help_types?:string[];
   urgent_deadline_at?:string|null;
   public_name?:string|null;public_species?:string|null;public_breed_or_type?:string|null;organization_name?:string|null;
@@ -29,7 +31,9 @@ export default function ManageShelterAnimalPage(){
   const params=useParams();const id=String(params?.id??"");
   const animalPath = `/api/animals/${encodeURIComponent(id)}`;
   const [animal,setAnimal]=useState<Animal|null>(null),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
-  const [shareText,setShareText]=useState<{kind:"link"|"post";text:string}|null>(null);
+  const [helpInvalid, setHelpInvalid] = useState(false);
+  const helpField = useRef<HTMLTextAreaElement>(null);
+  const shareHeading = useRef<HTMLHeadingElement>(null);
   const [helpTypes,setHelpTypes]=useState<UrgentHelpType[]>([]);
   const [deadline,setDeadline]=useState("");
   const [preview, setPreview] = useState<{ deadline: string | null } | null>(null);
@@ -74,7 +78,7 @@ export default function ManageShelterAnimalPage(){
     setSaving(true);setError("");setMessage("");
     try{const response=await fetch(`/api/animals/${encodeURIComponent(id)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const data=await response.json();if(!response.ok)throw new Error(data.error??"The listing could not be updated.");setAnimal(current=>({ ...current, ...data.animal,
       ...(current?.photo && body.shelterPhoto ? { photo: { ...current.photo, visibility: body.shelterPhoto.visibility } } : {}),
-    }));setShareText(null);setPhotoVisibility(null);setMessage(success);}
+    }));setPhotoVisibility(null);setMessage(success);}
     catch(reason){setError(reason instanceof Error?reason.message:"The listing could not be updated.");}
     finally{setSaving(false);}
   }
@@ -109,6 +113,14 @@ export default function ManageShelterAnimalPage(){
    const action = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value;
    const documentId = animal.photo?.document_id ?? null;
    const publish = action === "publish";
+   setHelpInvalid(false);
+   if (publish && !hasUrgentHelpDescription(need)) {
+     setError("");
+     setMessage("");
+     setHelpInvalid(true);
+     helpField.current?.focus();
+     return;
+   }
    const saveDraft = !animal.outcome_status && (!animal.public_share_enabled || action === "unpublish") && !publish;
    if (publish && replacement) {
      setError("Save the replacement photo before publishing, or clear the file selection.");
@@ -131,9 +143,12 @@ export default function ManageShelterAnimalPage(){
   }
   async function close(){if(!window.confirm(`Close this urgent listing? It will be removed from public view. ${animal?.closeout_offer_counts?.tags??0} open rescue tag request(s) and ${animal?.closeout_offer_counts?.help??0} open help offer(s) will close and stay in history.`))return;setSaving(true);setError("");setMessage("");try{const outcomeDate=new Date().toISOString().slice(0,10);const response=await fetch(`/api/animals/${encodeURIComponent(id)}/outcome`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({outcomeType:outcome,outcomeDate,closeUrgentListing:true,notes:outcomeMessage||null})});const data=await response.json();if(!response.ok)throw new Error(data.error??"The listing could not be closed.");setAnimal(current=>current?{...current,outcome_status:outcome,outcome_date:outcomeDate,public_share_enabled:false,public_outcome_message:outcomeMessage||null}:current);setMessage(data.closureEmailFailures ? "Listing closed and moved to Resolved. Some closure emails could not be sent. See the affected offers’ private activity." : "Listing closed and moved to Resolved.");}catch(reason){setError(reason instanceof Error?reason.message:"The listing could not be closed.");}finally{setSaving(false);}}
   async function reopen(){setSaving(true);setError("");setMessage("");try{const response=await fetch(`/api/animals/${encodeURIComponent(id)}/outcome`,{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({reason:"Urgent shelter listing reopened"})});const data=await response.json();if(!response.ok)throw new Error(data.error??"The listing could not be reopened.");await patch({publicOutcomeMessage:null,urgency,publicShareEnabled:false},"Urgent listing reopened. The previous resolution remains in its history.");}catch(reason){setError(reason instanceof Error?reason.message:"The listing could not be reopened.");setSaving(false);}}
-  async function copyShare(kind:"link"|"post", manual=false){
-    if (!animal) return;
-    const publicUrl=`${window.location.origin}/pet/${encodeURIComponent(id)}`;
+  useEffect(() => {
+    if (message === "Urgent listing published.") shareHeading.current?.focus();
+  }, [message]);
+
+  function buildPost(publicUrl: string) {
+    if (!animal) return "";
     const animalName=animal.public_name || animal.name || animal.temporary_name || "This urgent animal";
     const details=[animal.public_species || animal.species,animal.public_breed_or_type || animal.breed_or_type].filter(Boolean).join(" · ");
     const time=animal.urgent_deadline_at ? Date.parse(animal.urgent_deadline_at) : NaN;
@@ -145,23 +160,9 @@ export default function ManageShelterAnimalPage(){
         ? `Deadline passed (${deadlineLabel}). Check the live listing for current status.`
         : `Deadline: ${deadlineLabel}`
       : "";
-    const post=[`URGENT: ${animalName} needs help`,animal.organization_name,details,
+    return [`URGENT: ${animalName} needs help`,animal.organization_name,details,
       animal.public_need || animal.public_summary,deadlineLine,
       `View the full listing and offer help: ${publicUrl}`].filter(Boolean).join("\n\n");
-    const text=kind==="link"?publicUrl:post;
-    setError("");
-    setMessage("");
-    if (!manual) {
-      try {
-        await navigator.clipboard.writeText(text);
-        setShareText(null);
-        setMessage(kind==="link"?"Public link copied.":"Social post copied and ready to share.");
-        return;
-      } catch {
-        setMessage("Automatic copying was unavailable. Select and copy the text below.");
-      }
-    }
-    setShareText({kind,text});
   }
 
   if(loading)return <div style={notice}>Loading listing…</div>;
@@ -179,13 +180,11 @@ export default function ManageShelterAnimalPage(){
   return <div><a href="/shelter-express/animals" style={back}>← Back to urgent animals</a><p style={eyebrow}>Shelter Express</p><h1 style={title}>{name||shelterId||"Urgent animal"}</h1><p style={intro}>{resolved?"This listing is resolved and no longer appears publicly. You can review it or reopen it.":"Update the public urgent listing without creating a full shelter-management record."}</p>
     {error?<div role="alert" style={{...notice,background:C.peach,color:"#A9362B"}}>{error}</div>:null}{message?<div role="status" style={{...notice,background:C.mint}}>{message}</div>:null}
     {resolved?<section style={{...panel,background:C.mint}}><h2 style={sectionTitle}>Resolved: {animal.outcome_status?.replaceAll("_"," ")}</h2><p style={smallText}>{animal.outcome_date?`Closed ${new Date(animal.outcome_date).toLocaleDateString()}.`:"This listing is closed."} {animal.public_outcome_message}</p><button onClick={reopen} disabled={saving} style={primary}>Reopen urgent listing</button></section>:null}
-    {animal.public_share_enabled&&!resolved?<section style={{...panel,background:C.mint}}><h2 style={sectionTitle}>Share this urgent animal</h2><p style={smallText}>Copy a ready-to-use link or social post without retyping the animal&apos;s details.</p><div style={{display:"flex",gap:9,flexWrap:"wrap"}}><button type="button" onClick={()=>void copyShare("post")} style={primary}>Copy social post</button><button type="button" onClick={()=>void copyShare("link")} style={{...primary,background:"#fff",color:C.navy,border:`1px solid ${C.border}`}}>Copy public link</button><a href={`/pet/${encodeURIComponent(id)}`} target="_blank" rel="noreferrer" style={{...primary,background:"#fff",color:C.navy,border:`1px solid ${C.border}`,textDecoration:"none"}}>View public profile</a></div><div style={{display:"flex",gap:12,flexWrap:"wrap",marginTop:10}}>
-      <button type="button" onClick={()=>void copyShare("post",true)} style={shareSecondary}>Show copyable post</button>
-      <button type="button" onClick={()=>void copyShare("link",true)} style={shareSecondary}>Show copyable link</button>
-    </div>
-    {shareText?<label style={{...label,marginTop:12}}>{shareText.kind==="post"?"Social post text":"Public listing link"}
-      <textarea readOnly value={shareText.text} rows={shareText.kind==="post"?8:2} onFocus={(event)=>event.currentTarget.select()} style={input}/>
-    </label>:null}</section>:null}
+    {animal.public_share_enabled && !resolved ? <section style={{ ...panel, background: C.mint }}>
+      <h2 ref={shareHeading} tabIndex={-1} style={sectionTitle}>Share this urgent animal</h2>
+      <p style={smallText}>Copy a ready-to-use link or social post.</p>
+      <UrgentListingShare key={`${id}:${animal.updated_at ?? ""}`} animalId={id} buildPost={buildPost}/>
+    </section> : null}
     {pendingTransfer?<section style={{...panel,background:C.mint,borderLeft:`5px solid ${C.coral}`}}><h2 style={sectionTitle}>Awaiting transfer to {pendingTransfer.receiving_organization_name}</h2><p style={smallText}>{pendingTransfer.approved_at ? `This rescue tag was approved ${new Date(pendingTransfer.approved_at).toLocaleString()}. ` : ""}Keep this urgent listing open until the receiving rescue confirms physical custody. To cancel the handoff, withdraw approval under Rescue &amp; Tag Offers.</p><a href={`/shelter-express/offers?offerId=${encodeURIComponent(pendingTransfer.offer_id)}`} style={{...primary,textDecoration:"none"}}>View approved tag</a></section>:null}
     <div hidden={Boolean(preview)}>
     <form onSubmit={save} style={panel}><h2 style={sectionTitle}>Listing details</h2><div style={twoColumns}><label style={label}>Name or nickname<input value={name} onChange={e=>setName(e.target.value)} style={input}/></label><label style={label}>Shelter ID<input value={shelterId} onChange={e=>setShelterId(e.target.value)} style={input}/></label></div><div style={twoColumns}><label style={label}>Species<select value={species} onChange={e=>setSpecies(e.target.value)} style={input}><option>Dog</option><option>Cat</option><option>Other</option></select></label><label style={label}>Urgency<select value={urgency} onChange={e=>setUrgency(e.target.value)} style={input}><option value="urgent">Urgent</option><option value="critical">Critical</option></select></label></div><label style={label}>Breed or description<input value={breed} onChange={e=>setBreed(e.target.value)} style={input}/></label><div id="urgent-deadline" style={{scrollMarginTop:160}}><DeadlineField value={deadline} onChange={setDeadline}/></div><label style={label}>Public summary<textarea rows={3} value={summary} onChange={e=>setSummary(e.target.value)} style={input}/></label>
@@ -193,7 +192,14 @@ export default function ManageShelterAnimalPage(){
         <p>Clear a help type once help is confirmed, then save the listing. The original offer stays in Rescue &amp; Tag Offers.</p>
         <UrgentHelpFields value={helpTypes} onChange={setHelpTypes}/>
       </div>
-      <label style={label}>What help is needed?<textarea rows={5} value={need} onChange={e=>setNeed(e.target.value)} style={input}/></label><label style={label}>External shelter listing URL<input type="url" value={externalUrl} onChange={e=>setExternalUrl(e.target.value)} placeholder="https://" style={input}/></label>
+      <div style={label}>
+        <label htmlFor="listing-help">What help is needed?</label>
+        <textarea id="listing-help" ref={helpField} rows={5} value={need} style={input} aria-invalid={helpInvalid || undefined}
+          aria-describedby={helpInvalid ? "listing-help-hint listing-help-error" : isDraft ? "listing-help-hint" : undefined}
+          onChange={event => { setNeed(event.target.value); if (hasUrgentHelpDescription(event.target.value)) setHelpInvalid(false); }}/>
+        {isDraft ? <span id="listing-help-hint" style={smallText}>Required to publish. Optional when saving a draft.</span> : null}
+        {helpInvalid ? <span id="listing-help-error" role="alert" style={fieldError}>{urgentHelpDescriptionRequired}</span> : null}
+      </div><label style={label}>External shelter listing URL<input type="url" value={externalUrl} onChange={e=>setExternalUrl(e.target.value)} placeholder="https://" style={input}/></label>
       {!resolved ? <section aria-label="Profile photo" style={photoSection}>
         <h3 style={photoHeading}>Profile photo</h3>
         {documentId ? <img src={shelterProfilePhotoUrl(animalPath, documentId)} alt="Saved profile photo" style={photoPreview}/> : <p style={smallText}>No profile photo is selected.</p>}
@@ -261,3 +267,5 @@ const photoChoice: React.CSSProperties = { display: "grid", gap: 8, border: `1px
 const listingActions: React.CSSProperties = { display: "flex", gap: 10, flexWrap: "wrap" };
 
 const previewCard: React.CSSProperties = { width: "100%", maxWidth: 420 };
+
+const fieldError: React.CSSProperties = { color: "#A9362B" };

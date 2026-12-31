@@ -1,7 +1,8 @@
 "use client";
 
 import { UrgentHelpFields } from "@/app/components/UrgentHelpTypes";
-import { type UrgentHelpType } from "@/lib/urgent-help";
+import { hasUrgentHelpDescription, urgentHelpDescriptionRequired, type UrgentHelpType } from "@/lib/urgent-help";
+import { UrgentListingShare } from "@/app/components/UrgentListingShare";
 
 import { DeadlineField } from "@/app/components/UrgentDeadline";
 import { deadlineFromInput } from "@/lib/urgent-deadline";
@@ -21,6 +22,8 @@ export default function ShelterExpressNewAnimalPage() {
   const [breed, setBreed] = useState("");
   const [urgency, setUrgency] = useState("urgent");
   const [helpNeeded, setHelpNeeded] = useState("");
+  const [helpInvalid, setHelpInvalid] = useState(false);
+  const helpField = useRef<HTMLTextAreaElement>(null);
   const [helpTypes,setHelpTypes]=useState<UrgentHelpType[]>([]);
   const [deadline, setDeadline] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
@@ -43,6 +46,12 @@ export default function ShelterExpressNewAnimalPage() {
 
   async function save(publish: boolean, skipPhoto: boolean) {
     if (inFlight.current) return;
+    setHelpInvalid(false);
+    if (publish && !hasUrgentHelpDescription(helpNeeded)) {
+      setHelpInvalid(true);
+      helpField.current?.focus();
+      return;
+    }
     inFlight.current = true;
     setSaving(true);
     setError("");
@@ -78,6 +87,7 @@ export default function ShelterExpressNewAnimalPage() {
   if (saved) return <div>
     <h1 style={heading}>{saved.published ? "Urgent listing published" : "Draft saved"}</h1>
     <p style={intro}>{saved.published ? "The listing is now visible to rescues and the community." : "The urgent listing is saved privately."}</p>
+    {saved.published ? <section aria-label="Share public listing" style={sharePanel}><UrgentListingShare animalId={saved.id}/></section> : null}
     <div style={actions}>
       <a href={`/shelter-express/animals/${encodeURIComponent(saved.id)}`} style={button}>Manage urgent listing</a>
       <a href="/shelter-express/animals" style={secondaryButton}>Back to urgent animals</a>
@@ -101,7 +111,15 @@ export default function ShelterExpressNewAnimalPage() {
         </div>
         <label style={label}>Breed or description<input value={breed} onChange={(event) => setBreed(event.target.value)} style={input} /></label>
         <UrgentHelpFields value={helpTypes} onChange={setHelpTypes}/>
-        <label style={label}>What help is needed?<textarea required value={helpNeeded} onChange={(event) => setHelpNeeded(event.target.value)} rows={5} style={input} placeholder="Rescue placement, foster, transport, medical support, or other urgent needs" /><span style={hint}>Required to publish; optional when saving a draft.</span></label>
+        <div style={label}>
+          <label htmlFor="quick-add-help">What help is needed?</label>
+          <textarea id="quick-add-help" ref={helpField} value={helpNeeded} aria-invalid={helpInvalid || undefined}
+            aria-describedby={helpInvalid ? "quick-add-help-hint quick-add-help-error" : "quick-add-help-hint"}
+            onChange={event => { setHelpNeeded(event.target.value); if (hasUrgentHelpDescription(event.target.value)) setHelpInvalid(false); }}
+            rows={5} style={input} placeholder="Rescue placement, foster, transport, medical support, or other urgent needs"/>
+          <span id="quick-add-help-hint" style={hint}>Required to publish. Optional when saving a draft.</span>
+          {helpInvalid ? <span id="quick-add-help-error" role="alert" style={fieldError}>{urgentHelpDescriptionRequired}</span> : null}
+        </div>
         <DeadlineField value={deadline} onChange={setDeadline}/>
         </fieldset>
         <label style={label}>Photo<input type="file" accept="image/jpeg,image/png,image/webp" disabled={saving || Boolean(recovery && (recovery !== "photo" || withoutPhoto))} onChange={(event) => {
@@ -143,3 +161,6 @@ const secondaryButton:React.CSSProperties={...button,background:"#fff",color:nav
 const actions:React.CSSProperties={display:"flex",gap:10,flexWrap:"wrap"};
 const hint:React.CSSProperties={color:muted,fontSize:12,fontWeight:500};
 const errorStyle: React.CSSProperties = { padding: 14, border: "1px solid #E9B9B4", background: "#FCE9E7", color: "#A9362B" };
+
+const fieldError: React.CSSProperties = { color: "#A9362B" };
+const sharePanel: React.CSSProperties = { margin: "0 0 20px", maxWidth: 780 };

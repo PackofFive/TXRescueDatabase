@@ -180,6 +180,8 @@ Shelter Express shows the saved photo in the draft editor and lets staff replace
 
 Preview listing in the Shelter Express draft editor uses the public urgent card layout and the current form edits. Staff can switch photo choices in the preview and return to the same edits with Back to editing. Previewing makes no changes to the saved listing or photo. Cloudflare deployed `bf7aa4d` on December 31, 2026. In the existing Quick Add synthetic draft, unsaved help text appeared on the preview card. Include this photo showed the saved PNG and Keep it private hid it. Back to editing restored focus and kept both the unsaved text and photo choice. The saved record was unchanged, and the public listing and photo returned unavailable. No Neon migration is required.
 
+Quick Add and the urgent draft editor require a help description to publish. The field shows the error and receives focus while draft saving stays available. Successful publication offers View public listing and Copy public link, including a manual copy fallback. No Neon migration is required.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.

@@ -1,4 +1,4 @@
-import { isUrgentHelpType } from "@/lib/urgent-help";
+import { hasUrgentHelpDescription, isUrgentHelpType, urgentHelpDescriptionRequired } from "@/lib/urgent-help";
 import { isShelterExpressOrganization } from "@/lib/organization-types";
 import {
   NextRequest,
@@ -824,9 +824,18 @@ export async function PATCH(
         || (shelterPhotoVisibility !== "private" && (shelterPhotoVisibility !== "public" || !publishValue || !shelterPhotoId))) {
         return NextResponse.json({ error: "Choose whether to share the selected profile photo." }, { status: 400 });
       }
+    }
+
+    const missingHelpOnUrgentPublish = body.publicShareEnabled === true && !current.public_share_enabled
+      && (cleanUrgency === "urgent" || cleanUrgency === "critical") && !hasUrgentHelpDescription(cleanPublicNeed);
+    if (hasShelterPhotoChoice || missingHelpOnUrgentPublish) {
       const [organization] = await sql`select org_type from organizations where id = ${orgId} and archived_at is null`;
-      if (!isShelterExpressOrganization(organization?.org_type)) {
+      const isShelter = isShelterExpressOrganization(organization?.org_type);
+      if (hasShelterPhotoChoice && !isShelter) {
         return NextResponse.json({ error: "Shelter Express access is required." }, { status: 403 });
+      }
+      if (missingHelpOnUrgentPublish && isShelter) {
+        return NextResponse.json({ error: urgentHelpDescriptionRequired, field: "publicNeed" }, { status: 400 });
       }
     }
 
