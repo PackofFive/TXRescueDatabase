@@ -11,12 +11,15 @@ const statusMessage = {
   help_completed: "The shelter marked your help as complete. Thank you for helping.",
 };
 
-export async function sendVisitorOfferEmail({ to, animalName, origin, token, event, handoff }: {
+export type VisitorOfferEmailEvent = keyof typeof statusMessage;
+
+export async function sendVisitorOfferEmail({ to, animalName, origin, token, event, handoff, idempotencyKey }: {
   to: string;
   animalName: string;
   origin: string;
   token: string;
-  event: keyof typeof statusMessage;
+  event: VisitorOfferEmailEvent;
+  idempotencyKey?: string;
   handoff?: { instructions: string; email: string | null };
 }): Promise<boolean> {
   const statusUrl = new URL("/offer-status", origin);
@@ -35,6 +38,6 @@ export async function sendVisitorOfferEmail({ to, animalName, origin, token, eve
     ] : []),
     `Check your offer status:\n${statusUrl.href}`,
     "Keep this link private. Anyone with it can see the offer status.",
-  ].join("\n\n"));
+  ].join("\n\n"), idempotencyKey);
   return sent;
 }

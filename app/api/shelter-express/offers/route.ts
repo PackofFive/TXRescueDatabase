@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { AuthError, createVisitorOfferStatusToken, requireEffectiveOrg } from "@/lib/auth";
+import { AuthError, requireEffectiveOrg } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { isShelterExpressOrganization } from "@/lib/organization-types";
 
 import { sendRescueTagDecisionEmail } from "@/lib/rescue-tag-email";
-import { sendVisitorOfferEmail } from "@/lib/visitor-offer-email";
+import { deliverVisitorDecisionEmail, retryVisitorDecisionEmail } from "@/lib/shelter-visitor-decision-email";
 import { visitorOfferHandoff } from "@/lib/visitor-offer-handoff";
 import { shelterPickupDetails } from "@/lib/shelter-pickup-contact";
 
@@ -27,6 +27,9 @@ export async function GET() {
         offer.contact_email, offer.contact_phone, offer.city, offer.postal_code,
         offer.availability, offer.household_info, offer.message, offer.status,
         offer.created_at, offer.updated_at, offer.internal_notes, offer.transfer_completed_at,
+        case when visitor_email.decision_id is not null then json_build_object(
+          'decisionId', visitor_email.decision_id, 'state', visitor_email.state, 'canRetry', visitor_email.can_retry
+        ) end as visitor_email,
         case when offer.offer_type = 'tag_request' then (
           select max(activity.created_at)
           from shelter_offer_activity activity
@@ -80,6 +83,8 @@ export async function GET() {
       from animal_help_offers offer
       join animals animal on animal.id = offer.animal_id
       left join animal_transfer_events transfer on transfer.offer_id = offer.id
+      left join shelter_current_visitor_decision_email visitor_email
+        on visitor_email.offer_id = offer.id and visitor_email.org_id = ${orgId}::uuid
       left join organizations requesting_org on requesting_org.id = offer.requesting_org_id
       left join organizations receiving_org on receiving_org.id = transfer.to_org_id
       left join users confirmed_by on confirmed_by.id = transfer.completed_by
@@ -131,6 +136,17 @@ export async function PATCH(request: NextRequest) {
     }
     if (!offerId) {
       return NextResponse.json({ error: "Choose a valid offer." }, { status: 400 });
+    }
+    if (body?.action === "retry_visitor_email") {
+      const decisionId = typeof body.decisionId === "string" ? body.decisionId : "";
+      if (![offerId, decisionId].every((id) => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))) {
+        return NextResponse.json({ error: "Choose a valid offer email." }, { status: 400 });
+      }
+      const visitorEmail = await retryVisitorDecisionEmail(orgId, offerId, decisionId);
+      if (!visitorEmail) {
+        return NextResponse.json({ error: "This email is no longer current. Refresh the offer to see its latest decision." }, { status: 409 });
+      }
+      return NextResponse.json({ visitorEmail });
     }
     if (action === "save_note" && !note) {
       return NextResponse.json({ error: "Enter a private note before saving." }, { status: 400 });
@@ -255,6 +271,20 @@ export async function PATCH(request: NextRequest) {
     const privateReason = closeWithoutCompletion ? note : "";
     if (current.status === status) return NextResponse.json({ offer: { id: offerId, status } });
 
+    const visitorEmailPayload = current.offer_type !== "tag_request" && ["accepted", "declined", "closed"].includes(status)
+      ? JSON.stringify({
+          to: current.contact_email,
+          animalName: current.animal_name,
+          origin: request.nextUrl.origin,
+          event: closeWithoutCompletion ? "closed_without_completion" : helpCompleted ? "help_completed" : status,
+          handoff: status === "accepted" ? visitorOfferHandoff({
+            publicEmail: current.shelter_public_email,
+            animalName: current.animal_name,
+            offerType: current.offer_type,
+          }) : undefined,
+        })
+      : null;
+
     const [updated] = await sql`
       with changed as (
         update animal_help_offers set status = ${status}, updated_at = now()
@@ -271,11 +301,17 @@ export async function PATCH(request: NextRequest) {
         select offer_id, ${orgId}::uuid, ${session.id}::uuid, 'note_added', ${privateReason}::text
         from recorded where ${privateReason}::text <> ''
         returning id, offer_id, action, previous_status, new_status, note, created_at
+      ), visitor_email as (
+        insert into shelter_visitor_decision_email (decision_id, payload, state)
+        select id, ${visitorEmailPayload}::jsonb, 'sending'
+        from recorded where ${visitorEmailPayload}::jsonb is not null
+        returning decision_id, payload, attempted_at::text
       )
       select row_to_json(changed) as offer, row_to_json(recorded) as activity,
-        row_to_json(private_reason) as private_activity
+        row_to_json(private_reason) as private_activity, row_to_json(visitor_email) as visitor_email
       from changed join recorded on recorded.offer_id = changed.id
       left join private_reason on private_reason.offer_id = changed.id
+      left join visitor_email on visitor_email.decision_id = recorded.id
     `;
     if (!updated && closeWithoutCompletion) {
       const [closed] = await sql`
@@ -307,29 +343,16 @@ export async function PATCH(request: NextRequest) {
           emailSent = false;
         }
       }
-    } else if (status === "accepted" || status === "declined" || status === "closed") {
-      try {
-        emailSent = await sendVisitorOfferEmail({
-          to: current.contact_email,
-          animalName: current.animal_name,
-          origin: request.nextUrl.origin,
-          token: await createVisitorOfferStatusToken(offerId),
-          event: closeWithoutCompletion ? "closed_without_completion" : helpCompleted ? "help_completed" : status,
-          handoff: status === "accepted" ? visitorOfferHandoff({
-            publicEmail: current.shelter_public_email,
-            animalName: current.animal_name,
-            offerType: current.offer_type,
-          }) : undefined,
-        });
-      } catch {
-        emailSent = false;
-      }
     }
+    const visitorEmail = updated.visitor_email
+      ? await deliverVisitorDecisionEmail(offerId, updated.visitor_email)
+      : null;
+    if (visitorEmail) emailSent = visitorEmail.state === "sent";
     return NextResponse.json({
       offer: updated.offer,
       activity: { ...updated.activity, actor_email: session.email },
       privateActivity: updated.private_activity ? { ...updated.private_activity, actor_email: session.email } : null,
-      emailSent, helpCompleted, closedWithoutCompletion: closeWithoutCompletion,
+      emailSent, visitorEmail, helpCompleted, closedWithoutCompletion: closeWithoutCompletion,
     });
   } catch (error) {
     if (error instanceof AuthError) return NextResponse.json({ error: error.message }, { status: error.status });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import type { VisitorDecisionEmail } from "@/lib/shelter-visitor-decision-email";
 import { isUrgentHelpType, urgentHelpTypes, type UrgentHelpType } from "@/lib/urgent-help";
 
 import { compareShelterTagApprovals, isAwaitingShelterTransfer, isShelterPickupFollowUpDue, type ShelterPickupOffer } from "@/lib/shelter-tag-pickup";
@@ -16,6 +17,7 @@ type Offer = ShelterPickupOffer & {
   withdrawn_by_rescue: boolean;
   withdrawn_by_visitor: boolean;
   closed_without_completion: boolean;
+  visitor_email: VisitorDecisionEmail | null;
   listing_resolved: boolean;
   urgent_listing_published: boolean | null;
   requesting_organization_name: string | null;
@@ -172,6 +174,7 @@ export default function ShelterOffersPage() {
         ...row,
         status,
         closed_without_completion: data.closedWithoutCompletion === true || row.closed_without_completion,
+        visitor_email: data.visitorEmail ?? (status === row.status ? row.visitor_email : null),
         approved_at: row.offer_type === "tag_request" && status === "accepted"
           ? data.activity?.created_at ?? row.approved_at : row.approved_at,
       } : row));
@@ -194,6 +197,34 @@ export default function ShelterOffersPage() {
         : savedMessage);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The offer could not be updated.");
+    } finally { setWorkingId(""); }
+  }
+
+  async function retryVisitorEmail(offer: Offer) {
+    if (!offer.visitor_email?.canRetry) return;
+    setWorkingId(offer.id); setError(""); setMessage(""); setClosedOffer(null);
+    try {
+      const response = await fetch("/api/shelter-express/offers", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "retry_visitor_email",
+          offerId: offer.id,
+          decisionId: offer.visitor_email.decisionId,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        if (response.status === 409) {
+          setOffers((rows) => rows.map((row) => row.id === offer.id ? { ...row, visitor_email: null } : row));
+        }
+        throw new Error(data.error ?? "The visitor email could not be retried.");
+      }
+      setOffers((rows) => rows.map((row) =>
+        row.id === offer.id ? { ...row, visitor_email: data.visitorEmail } : row
+      ));
+      setMessage(visitorEmailStatus(data.visitorEmail));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The visitor email could not be retried.");
     } finally { setWorkingId(""); }
   }
 
@@ -300,6 +331,15 @@ export default function ShelterOffersPage() {
         <div style={detailsGrid}><Detail label={isTag ? "Rescue contact" : "From"} value={offer.contact_name}/><Detail label="Location" value={[offer.city, offer.postal_code].filter(Boolean).join(" · ") || "Not provided"}/><Detail label={isTag ? "Proposed pickup timing" : "Availability"} value={offer.availability || "Not provided"}/>{isAwaitingShelterTransfer(offer) ? <Detail label="Approved at" value={offer.approved_at ? new Date(offer.approved_at).toLocaleString() : "Not recorded"}/> : null}<Detail label="Animal priority" value={offer.urgency ? labelFor(offer.urgency) : "Not marked"}/></div>
         {background ? <DetailPanel label={isTag ? "Additional rescue information" : "Household or relevant experience"} value={background}/> : null}
         {offer.message ? <DetailPanel label="Message" value={offer.message}/> : null}
+        {offer.visitor_email && <section style={messagePanel} aria-label="Visitor decision email">
+          <strong>{visitorEmailStatus(offer.visitor_email)}</strong>
+          {offer.visitor_email.state === "failed" && !offer.visitor_email.canRetry && <p>
+            The retry window has ended. Email the visitor directly to follow up.
+          </p>}
+          {offer.visitor_email.canRetry && <div style={actions}>
+            <ActionButton label="Retry email" onClick={() => void retryVisitorEmail(offer)} disabled={Boolean(workingId)}/>
+          </div>}
+        </section>}
         <div style={actions}>
           {coordinatingHelp ? (
             <a href={helpOfferEmailHref(offer)} style={primary}>Email about this offer</a>
@@ -380,6 +420,11 @@ function Detail({ label, value }: { label: string; value: string }) { return <di
 function DetailPanel({ label, value }: { label: string; value: string }) { return <div style={messagePanel}><div style={detailLabel}>{label}</div><div style={{ marginTop: 5 }}>{value}</div></div>; }
 function ActionButton({ label, onClick, disabled, primary: isPrimary, danger }: { label: string; onClick: () => void; disabled: boolean; primary?: boolean; danger?: boolean }) { return <button type="button" onClick={onClick} disabled={disabled} style={{ ...secondary, ...(isPrimary ? primary : {}), ...(danger ? dangerButton : {}), cursor: disabled ? "wait" : "pointer" }}>{disabled ? "Saving…" : label}</button>; }
 function labelFor(value: string) { return value.replaceAll("_", " ").replace(/\b\w/g, (character) => character.toUpperCase()); }
+function visitorEmailStatus(email: VisitorDecisionEmail) {
+  if (email.state === "sent") return "Visitor decision email sent";
+  if (email.state === "failed") return "Visitor decision email could not be sent";
+  return email.canRetry ? "Visitor decision email send could not be confirmed" : "Visitor decision email pending";
+}
 function otherHelpOffersHref(animalId: string) {
   return `/shelter-express/offers?animalId=${encodeURIComponent(animalId)}&kind=help&view=needs_action`;
 }
