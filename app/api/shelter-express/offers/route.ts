@@ -43,6 +43,11 @@ export async function GET() {
             and activity.new_status = 'closed' and activity.note = 'Withdrawn by rescue'
         ) as withdrawn_by_rescue,
         exists (
+          select 1 from shelter_offer_activity activity
+          where activity.offer_id = offer.id and activity.action = 'status_changed'
+            and activity.new_status = 'closed' and activity.note = 'Withdrawn by visitor'
+        ) as withdrawn_by_visitor,
+        exists (
           select 1 from shelter_offer_activity closure
           where closure.offer_id = offer.id
             and closure.action = 'auto_closed_after_transfer'
@@ -86,6 +91,8 @@ export async function GET() {
           ) then 'System'
           when activity.action = 'status_changed' and activity.new_status = 'closed'
             and activity.note = 'Withdrawn by rescue' then 'Requesting rescue'
+          when activity.action = 'status_changed' and activity.new_status = 'closed'
+            and activity.note = 'Withdrawn by visitor' then 'Visitor'
           else coalesce(account.email, 'Former staff member')
         end as actor_email
       from shelter_offer_activity activity
@@ -138,6 +145,11 @@ export async function PATCH(request: NextRequest) {
             and activity.new_status = 'closed' and activity.note = 'Withdrawn by rescue'
         ) as withdrawn_by_rescue,
         exists (
+          select 1 from shelter_offer_activity activity
+          where activity.offer_id = offer.id and activity.action = 'status_changed'
+            and activity.new_status = 'closed' and activity.note = 'Withdrawn by visitor'
+        ) as withdrawn_by_visitor,
+        exists (
           select 1 from shelter_offer_activity closure
           where closure.offer_id = offer.id
             and closure.action = 'auto_closed_after_transfer'
@@ -158,6 +170,9 @@ export async function PATCH(request: NextRequest) {
     }
     if (action === "change_status" && currentRows[0].withdrawn_by_rescue) {
       return NextResponse.json({ error: "The rescue withdrew this request. A new tag request is needed." }, { status: 409 });
+    }
+    if (action === "change_status" && currentRows[0].withdrawn_by_visitor) {
+      return NextResponse.json({ error: "The visitor withdrew this offer. A new offer is needed." }, { status: 409 });
     }
     if (action === "change_status" && currentRows[0].placed_with_another_rescue) {
       return NextResponse.json({ error: "This request closed after the animal transferred to another rescue and cannot be reopened." }, { status: 409 });

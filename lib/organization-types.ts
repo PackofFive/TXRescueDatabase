@@ -87,8 +87,10 @@ export function organizationTypeDetails(value: string) {
   return ORGANIZATION_TYPES.find((type) => type.value === value) ?? null;
 }
 
+export const shelterExpressOrganizationTypes = ["Shelter", "Municipal Shelter", "Private Shelter", "Animal Control"];
+
 export function isShelterExpressOrganization(value: unknown) {
-  return value === "Shelter" || value === "Municipal Shelter" || value === "Private Shelter" || value === "Animal Control";
+  return typeof value === "string" && shelterExpressOrganizationTypes.includes(value);
 }
 
 export function isCarePartnerOrganization(value: unknown) {

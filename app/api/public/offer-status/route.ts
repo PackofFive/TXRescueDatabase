@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyVisitorOfferStatusToken } from "@/lib/auth";
+import { isShelterExpressOrganization } from "@/lib/organization-types";
 import { sql } from "@/lib/db";
 
 export const runtime = "edge";
@@ -14,6 +15,11 @@ export async function POST(request: NextRequest) {
       const [offer] = await sql`
         select case when offer.status = 'closed' and exists (
           select 1 from shelter_offer_activity activity
+          where activity.offer_id = offer.id and activity.action = 'status_changed'
+            and activity.new_status = 'closed' and activity.note = 'Withdrawn by visitor'
+        ) then 'withdrawn_by_visitor'
+        when offer.status = 'closed' and exists (
+          select 1 from shelter_offer_activity activity
           where activity.offer_id = offer.id and activity.action = 'auto_closed_after_transfer'
         ) then 'closed_after_transfer'
         when offer.status = 'closed' and exists (
@@ -27,11 +33,19 @@ export async function POST(request: NextRequest) {
           where activity.offer_id = offer.id and activity.action = 'status_changed'
           order by activity.created_at desc, activity.id desc
           limit 1
-        ) then 'help_completed' else offer.status end as status
+        ) then 'help_completed' else offer.status end as status,
+        (offer.status in ('new', 'reviewing', 'contacted', 'accepted')
+          and offer.transfer_completed_at is null and nullif(trim(offer.contact_email), '') is not null) as open,
+        organization.org_type
         from animal_help_offers offer
-        where id = ${offerId}::uuid and offer_type <> 'tag_request'
+        join animals animal on animal.id = offer.animal_id
+        left join organizations organization on organization.id = coalesce(offer.source_org_id, animal.current_org_id)
+        where offer.id = ${offerId}::uuid and offer.offer_type <> 'tag_request'
       `;
-      if (offer) return NextResponse.json({ status: offer.status }, { headers });
+      if (offer) return NextResponse.json({
+        status: offer.status,
+        canWithdraw: offer.open && isShelterExpressOrganization(offer.org_type),
+      }, { headers });
     }
     return NextResponse.json({ error: "This offer status link is unavailable." }, { status: 404, headers });
   } catch {

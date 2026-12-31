@@ -171,7 +171,8 @@ export async function sendPetOwnerSignupVerificationEmail(
 export async function sendPlainTextEmail(
   to: string,
   subject: string,
-  message: string
+  message: string,
+  idempotencyKey?: string
 ): Promise<{ sent: boolean; providerMessageId: string | null; error: string | null }> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return { sent: false, providerMessageId: null, error: "RESEND_API_KEY is not configured." };
@@ -179,7 +180,11 @@ export async function sendPlainTextEmail(
   try {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+      },
       body: JSON.stringify({ from: FROM_ADDRESS, to: [to], subject, text: message }),
     });
     const responseText = await response.text();

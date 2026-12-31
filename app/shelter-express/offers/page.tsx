@@ -14,6 +14,7 @@ type Offer = ShelterPickupOffer & {
   internal_notes: string;
   placed_with_another_rescue: boolean;
   withdrawn_by_rescue: boolean;
+  withdrawn_by_visitor: boolean;
   listing_resolved: boolean;
   urgent_listing_published: boolean | null;
   requesting_organization_name: string | null;
@@ -278,7 +279,7 @@ export default function ShelterOffersPage() {
       const background = legacyRescue ? offer.household_info?.slice(legacyRescue[0].length).trim() : offer.household_info;
 
       return <article key={offer.id} style={card}>
-        <div style={cardHeader}><div><div style={offerType}>{labelFor(offer.offer_type)}</div><h2 style={animalName}>{offer.animal_name}</h2>{isTag && rescueName ? <p style={submitted}><strong>Requesting rescue:</strong> {rescueName}</p> : null}<p style={submitted}>Submitted {new Date(offer.created_at).toLocaleDateString()}</p>{offer.transfer_completed_at?<p style={submitted}>Transfer completed {new Date(offer.transfer_completed_at).toLocaleString()}</p>:null}</div><span style={{ ...badge, background: offer.status === "accepted" ? C.mint : C.pink }}>{offer.transfer_completed_at?"Transferred":offer.listing_resolved?"Listing resolved":offer.withdrawn_by_rescue?"Withdrawn by rescue":offer.placed_with_another_rescue?(isTag?"Placed with Another Rescue":"Closed after transfer"):offer.status==="accepted"&&offer.offer_type==="tag_request"?"Awaiting Rescue Confirmation":labelFor(offer.status)}</span></div>
+        <div style={cardHeader}><div><div style={offerType}>{labelFor(offer.offer_type)}</div><h2 style={animalName}>{offer.animal_name}</h2>{isTag && rescueName ? <p style={submitted}><strong>Requesting rescue:</strong> {rescueName}</p> : null}<p style={submitted}>Submitted {new Date(offer.created_at).toLocaleDateString()}</p>{offer.transfer_completed_at?<p style={submitted}>Transfer completed {new Date(offer.transfer_completed_at).toLocaleString()}</p>:null}</div><span style={{ ...badge, background: offer.status === "accepted" ? C.mint : C.pink }}>{offer.transfer_completed_at?"Transferred":offer.listing_resolved?"Listing resolved":offer.withdrawn_by_rescue?"Withdrawn by rescue":offer.withdrawn_by_visitor?"Withdrawn by visitor":offer.placed_with_another_rescue?(isTag?"Placed with Another Rescue":"Closed after transfer"):offer.status==="accepted"&&offer.offer_type==="tag_request"?"Awaiting Rescue Confirmation":labelFor(offer.status)}</span></div>
         <div style={detailsGrid}><Detail label={isTag ? "Rescue contact" : "From"} value={offer.contact_name}/><Detail label="Location" value={[offer.city, offer.postal_code].filter(Boolean).join(" · ") || "Not provided"}/><Detail label={isTag ? "Proposed pickup timing" : "Availability"} value={offer.availability || "Not provided"}/>{isAwaitingShelterTransfer(offer) ? <Detail label="Approved at" value={offer.approved_at ? new Date(offer.approved_at).toLocaleString() : "Not recorded"}/> : null}<Detail label="Animal priority" value={offer.urgency ? labelFor(offer.urgency) : "Not marked"}/></div>
         {background ? <DetailPanel label={isTag ? "Additional rescue information" : "Household or relevant experience"} value={background}/> : null}
         {offer.message ? <DetailPanel label="Message" value={offer.message}/> : null}
@@ -307,7 +308,7 @@ export default function ShelterOffersPage() {
               <a href={`/shelter-express/offers?animalId=${encodeURIComponent(offer.animal_id)}&kind=tag_request&view=needs_action`} style={secondary}>Review other rescue tags</a>
             </div>
           </> : null}
-        </div>:offer.placed_with_another_rescue?<div style={completedTransfer}><strong>{isTag?"This request closed when the animal transferred to another rescue.":"This help offer closed when the animal transferred to a rescue."}</strong><span>The record remains in Closed.</span></div>:<div style={workflow}>
+        </div>:offer.withdrawn_by_visitor?<div style={completedTransfer}>The visitor withdrew their offer. This record remains in Closed.</div>:offer.placed_with_another_rescue?<div style={completedTransfer}><strong>{isTag?"This request closed when the animal transferred to another rescue.":"This help offer closed when the animal transferred to a rescue."}</strong><span>The record remains in Closed.</span></div>:<div style={workflow}>
           <div><strong style={{ color: C.navy }}>Review status</strong><div style={workflowHelp}>{coordinatingHelp ? "Contact the person who offered help to confirm the details. Close the offer when the help is complete." : helpForStatus(offer.status)}</div></div>
           <div style={workflowActions}>
             {offer.status === "new" ? <ActionButton label="Start review" onClick={() => void update(offer.id, "reviewing")} disabled={workingId === offer.id}/> : null}

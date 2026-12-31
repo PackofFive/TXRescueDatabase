@@ -87,6 +87,34 @@ export async function verifyVisitorOfferStatusToken(token: unknown): Promise<str
   return valid ? offerId : null;
 }
 
+function offerWithdrawalMessage(offerId: string, expiresAt: number) {
+  return new TextEncoder().encode(`visitor-offer-withdrawal:v1:${offerId}:${expiresAt}`);
+}
+
+export async function createVisitorOfferWithdrawalToken(offerId: string, expiresAt: number): Promise<string> {
+  const signature = await crypto.subtle.sign("HMAC", await getHmacKey(), offerWithdrawalMessage(offerId, expiresAt));
+  return `${offerId}.${expiresAt}.${encodeBase64Url(new Uint8Array(signature))}`;
+}
+
+export async function verifyVisitorOfferWithdrawalToken(token: unknown): Promise<string | null> {
+  if (typeof token !== "string") return null;
+  const parts = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([1-9][0-9]{9})\.([A-Za-z0-9_-]{43})$/.exec(token);
+  if (!parts) return null;
+  const [, offerId, expiry, signature] = parts;
+  const expiresAt = Number(expiry);
+  if (expiresAt <= Math.floor(Date.now() / 1000)) return null;
+  const decoded = decodeBase64Url(signature);
+  if (encodeBase64Url(decoded) !== signature) return null;
+
+  const valid = await crypto.subtle.verify(
+    "HMAC",
+    await getHmacKey(),
+    decoded.slice().buffer as ArrayBuffer,
+    offerWithdrawalMessage(offerId, expiresAt)
+  );
+  return valid ? offerId : null;
+}
+
 async function createSessionToken(user: SessionUser): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const header = encodeBase64Url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
