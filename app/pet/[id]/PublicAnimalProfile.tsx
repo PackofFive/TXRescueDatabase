@@ -52,52 +52,59 @@ type PublicAnimal = {
   organization: Organization;
 };
 
+type ProfileResult =
+  | { id: string; status: "loaded"; animal: PublicAnimal }
+  | { id: string; status: "unavailable" | "failed" };
+
+const urgentListPath = "/urgent-animals";
+const localOrigin = "https://packoffive.invalid";
+
+function getReturnUrl(value: string | null) {
+  if (!value?.startsWith("/") || value.startsWith("//") || /[\\\u0000-\u0020\u007f]/.test(value)) return null;
+  try {
+    const url = new URL(value, localOrigin);
+    return url.origin === localOrigin && !url.pathname.startsWith("//") ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function PublicAnimalPage() {
   const params = useParams();
   const searchParams = useSearchParams();
+  const animalId = typeof params?.id === "string" ? params.id : "";
+  const returnUrl = getReturnUrl(searchParams.get("returnTo"));
+  const returnTo = returnUrl ? `${returnUrl.pathname}${returnUrl.search}${returnUrl.hash}` : null;
+  const urgentReturn = returnUrl?.pathname === urgentListPath || returnUrl?.pathname === `${urgentListPath}/`;
 
-  const animalId = params?.id as string;
-  const returnTo = searchParams.get("returnTo");
-
-  const [animal, setAnimal] = useState<PublicAnimal | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<ProfileResult | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [canRequestRescueTag, setCanRequestRescueTag] = useState(false);
 
   useEffect(() => {
-    if (!animalId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
 
     async function loadAnimal() {
       try {
-        const res = await fetch(
-          `/api/public/animals/${encodeURIComponent(animalId)}`,
-          {
-            cache: "no-store",
-          }
-        );
-
-        const data = await res.json();
-
-        if (!res.ok) {
-          throw new Error(
-            data.error ?? "This profile is not available."
-          );
+        const response = await fetch(`/api/public/animals/${encodeURIComponent(animalId)}`, { cache: "no-store", signal });
+        if (signal.aborted) return;
+        if (!response.ok) {
+          setResult({ id: animalId, status: response.status === 404 || response.status === 410 ? "unavailable" : "failed" });
+          return;
         }
-
-        setAnimal(data.animal);
-      } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : "This profile is not available."
-        );
-      } finally {
-        setLoading(false);
+        const data = await response.json();
+        if (!signal.aborted) {
+          setResult(data?.animal ? { id: animalId, status: "loaded", animal: data.animal } : { id: animalId, status: "failed" });
+        }
+      } catch {
+        if (!signal.aborted) setResult({ id: animalId, status: "failed" });
       }
     }
 
-    loadAnimal();
-  }, [animalId]);
+    if (animalId) void loadAnimal();
+    return () => controller.abort();
+  }, [animalId, attempt]);
 
   useEffect(() => {
     fetch("/api/auth/me", { cache: "no-store" })
@@ -111,45 +118,28 @@ export default function PublicAnimalPage() {
       .catch(() => setCanRequestRescueTag(false));
   }, []);
 
-  if (loading) {
-    return <p>Loading…</p>;
+  if (animalId && result?.id !== animalId) {
+    return <p role="status">Loading animal profile…</p>;
   }
 
-  if (error || !animal) {
-    return (
-      <section
-        style={{
-          maxWidth: 760,
-          margin: "20px auto",
-        }}
-      >
-        <h1
-          style={{
-            color: "#17233C",
-          }}
-        >
-          Profile unavailable
-        </h1>
-
-        <p
-          style={{
-            color: "#6B6862",
-          }}
-        >
-          {error ??
-            "This animal's public profile is not currently available."}
-        </p>
-
-        <a
-          href="/adoptable"
-          style={textLink}
-        >
-          Browse Adoptable Pets
+  if (result?.status !== "loaded") {
+    const canRetry = result?.status === "failed";
+    return <section style={unavailablePanel} aria-labelledby="profile-unavailable">
+      <h1 id="profile-unavailable" style={unavailableHeading}>{canRetry ? "Couldn’t load animal profile" : "Profile unavailable"}</h1>
+      <p style={unavailableText}>
+        {canRetry ? "The profile couldn’t be loaded right now. Try again in a moment." : "This animal’s public profile is not currently available."}
+      </p>
+      <div style={recoveryActions}>
+        {canRetry ? <button type="button" onClick={() => { setResult(null); setAttempt(value => value + 1); }} style={retryButton}>Retry</button> : null}
+        <a href={urgentReturn && returnTo ? returnTo : urgentListPath} style={canRetry ? secondaryButton : primaryButton}>
+          {urgentReturn ? "Back to urgent shelter animals" : "Browse urgent shelter animals"}
         </a>
-      </section>
-    );
+        <a href="/adoptable" style={secondaryButton}>Browse adoptable pets</a>
+      </div>
+    </section>;
   }
 
+  const { animal } = result;
   const adopted =
     animal.outcome_status?.toLowerCase() === "adopted";
 
@@ -673,6 +663,11 @@ function withProtocol(
     : `https://${value}`;
 }
 
+const unavailablePanel: React.CSSProperties = { maxWidth: 760, margin: "20px auto", padding: "0 16px" };
+const unavailableHeading: React.CSSProperties = { color: "#17233C" };
+const unavailableText: React.CSSProperties = { color: "#6B6862" };
+const recoveryActions: React.CSSProperties = { display: "flex", gap: 8, flexWrap: "wrap" };
+
 const primaryButton:
   React.CSSProperties = {
     display: "inline-block",
@@ -684,6 +679,8 @@ const primaryButton:
     fontWeight: 700,
     fontSize: 13.5,
   };
+
+const retryButton: React.CSSProperties = { ...primaryButton, border: "1px solid transparent", cursor: "pointer", fontFamily: "inherit" };
 
 const secondaryButton:
   React.CSSProperties = {

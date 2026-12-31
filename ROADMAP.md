@@ -184,6 +184,8 @@ Quick Add and the urgent draft editor require a help description to publish. The
 
 Unpublish temporarily in Shelter Express confirms that the listing and photo will be hidden and new offers paused while existing offers and approved tags remain open. Unpublished listings show a link to all offers for that animal, including an empty state when it has none. Close urgent listing remains the outcome and notification action. Local checks verified that temporary unpublishing hides the public profile and urgent list entry, blocks new visitor offers and rescue tags, retains existing offers and an approved tag, and sends no notifications. Cloudflare deployed `ed808ad`. The live Quick Add synthetic draft showed Unpublished, and Review existing offers opened All scoped to that draft with an empty state. The saved draft and private photo were unchanged. No Neon migration is required.
 
+Unavailable public animal profiles offer links to urgent shelter animals and adoptable pets without exposing listing details. A link from a filtered urgent list preserves its filters when returning, and a temporary load failure offers Retry on the same profile. No Neon migration is required.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.
