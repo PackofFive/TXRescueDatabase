@@ -6,6 +6,7 @@ import { sendVisitorOfferEmail } from "@/lib/visitor-offer-email";
 import { isRescueManagerOrganization, isShelterExpressOrganization } from "@/lib/organization-types";
 
 export const runtime = "edge";
+const noStore = { "Cache-Control": "no-store" };
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -17,6 +18,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!valid.includes(offerType)) return NextResponse.json({ error: "Please choose how you can help." }, { status: 400 });
     if (!contactName?.trim() || !contactEmail?.trim() || !contactPhone?.trim()) {
       return NextResponse.json({ error: "Name, email, and phone are required." }, { status: 400 });
+    }
+    const submissionKey = body?.submissionKey ?? null;
+    if (submissionKey !== null && (typeof submissionKey !== "string"
+      || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(submissionKey))) {
+      return NextResponse.json({ error: "The submission reference is invalid. Open a fresh form and try again." }, { status: 400 });
     }
     let verifiedOrganizationName: string | null = null;
     let requestingOrgId: string | null = null;
@@ -43,6 +49,30 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: "Rescue organization name is required for rescue and tag offers." }, { status: 400 });
     }
 
+    // The reference is private to the form. For tag requests, the original rescue account must also match.
+    async function savedSubmission() {
+      if (!submissionKey) return null;
+      const [saved] = await sql`
+        select id, status, created_at, offer_type, contact_email, requesting_org_id, requesting_user_id, visitor_receipt_sent
+        from animal_help_offers where animal_id = ${animalId}::uuid and submission_key = ${submissionKey}::uuid
+        limit 1
+      `;
+      if (!saved) return null;
+      if (saved.offer_type !== offerType || saved.contact_email !== contactEmail.trim()
+        || saved.requesting_org_id !== requestingOrgId || saved.requesting_user_id !== requestingUserId) {
+        return NextResponse.json({ error: "This submission reference belongs to a different offer. Open a fresh form to send a new offer." }, { status: 409, headers: noStore });
+      }
+      return NextResponse.json({
+        offer: { id: saved.id, status: saved.status, created_at: saved.created_at },
+        statusToken: offerType === "tag_request" ? null : await createVisitorOfferStatusToken(saved.id),
+        emailSent: saved.visitor_receipt_sent,
+        replayed: true,
+      }, { headers: noStore });
+    }
+
+    const replay = await savedSubmission();
+    if (replay) return replay;
+
     const available = await sql`
       select animal.id, animal.current_org_id, animal.urgency, organization.org_type,
         coalesce(nullif(animal.public_name, ''), nullif(animal.name, ''), nullif(animal.temporary_name, ''), 'the animal') as animal_name
@@ -52,7 +82,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         and organization.archived_at is null
       limit 1
     `;
-    if (!available[0]) return NextResponse.json({ error: "Animal profile is not available." }, { status: 404 });
+    if (!available[0]) return (await savedSubmission()) ?? NextResponse.json({ error: "Animal profile is not available." }, { status: 404 });
     if (offerType === "tag_request") {
       if (!isShelterExpressOrganization(available[0].org_type)) {
         return NextResponse.json({ error: "Rescue tags can only be requested for Shelter Express animals." }, { status: 400 });
@@ -67,7 +97,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         limit 1
       `;
       if (approvedTag[0]) {
-        return NextResponse.json({ error: "This animal already has an approved rescue tag awaiting transfer. You may still offer foster, transport, or other help." }, { status: 409 });
+        return (await savedSubmission()) ?? NextResponse.json({ error: "This animal already has an approved rescue tag awaiting transfer. You may still offer foster, transport, or other help." }, { status: 409 });
       }
       const existing = await sql`
         select id, status
@@ -81,7 +111,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         limit 1
       `;
       if (existing[0]) {
-        return NextResponse.json({ error: "Your rescue already has an active tag request for this animal. View it under Shelter Tags." }, { status: 409 });
+        return (await savedSubmission()) ?? NextResponse.json({ error: "Your rescue already has an active tag request for this animal. View it under Shelter Tags." }, { status: 409 });
       }
     }
 
@@ -101,16 +131,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         for share of animal
       )
       insert into animal_help_offers
-        (id, animal_id, offer_type, contact_name, contact_email, contact_phone, city, postal_code, availability, household_info, message, requesting_org_id, requesting_user_id, source_org_id)
+        (id, animal_id, offer_type, contact_name, contact_email, contact_phone, city, postal_code, availability, household_info, message, requesting_org_id, requesting_user_id, source_org_id, submission_key)
       select ${offerId}::uuid, current_listing.id, ${offerType}, ${contactName.trim()}, ${contactEmail.trim()}, ${contactPhone.trim()},
          ${city || null}, ${postalCode || null}, ${availability || null},
          ${["rescue_interest", "tag_request"].includes(offerType) ? `Rescue organization: ${verifiedOrganizationName ?? organizationName.trim()}${householdInfo?.trim() ? `\n\n${householdInfo.trim()}` : ""}` : householdInfo || null},
          ${message || null}, ${requestingOrgId}::uuid, ${requestingUserId}::uuid,
-         case when ${shelterListing} then current_listing.current_org_id end
+         case when ${shelterListing} then current_listing.current_org_id end, ${submissionKey}::uuid
       from current_listing
+      on conflict (animal_id, submission_key) where submission_key is not null do nothing
       returning id, status, created_at
     `;
-    if (!rows[0]) return NextResponse.json({ error: "Animal profile is not available." }, { status: 404 });
+    if (!rows[0]) return (await savedSubmission()) ?? NextResponse.json({ error: "Animal profile is not available." }, { status: 404 });
     const notifyShelter = shelterListing
       && (listing.urgency === "urgent" || listing.urgency === "critical");
     const [emailSent] = await Promise.all([
@@ -129,7 +160,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         offerType,
       }) : null,
     ]);
-    return NextResponse.json({ offer: rows[0], statusToken, emailSent }, { status: 201, headers: { "Cache-Control": "no-store" } });
+    if (submissionKey && emailSent !== null) {
+      await sql`update animal_help_offers set visitor_receipt_sent = ${emailSent} where id = ${offerId}::uuid`
+        .catch(() => console.warn("Visitor offer receipt status could not be saved."));
+    }
+    return NextResponse.json({ offer: rows[0], statusToken, emailSent }, { status: 201, headers: noStore });
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

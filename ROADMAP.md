@@ -188,6 +188,8 @@ Unavailable public animal profiles offer links to urgent shelter animals and ado
 
 Public help and rescue tag forms preserve the urgent-list return filters through the profile and form. Unavailable listings show a generic closed form with a route back to urgent listings. An interrupted submission preserves entries and re-enables the form with a message that delivery could not be confirmed. Local checks verified that a listing closing during submission hides the form, a network failure preserves the entered fields without an automatic resend, and a successful test response still exposes the private status link. Cloudflare deployed `71be014`. The private Quick Add draft’s public offer URL displayed no animal details, photo, or submission form. Back to urgent shelter animals restored search, urgency, deadline sort, and help filters. No live offer was submitted. No Neon migration is required.
 
+Public urgent help and rescue tag forms retain a private submission reference during a retry. An already saved request returns its original record and visitor status link. Only the initial save sends notifications. A fresh form can submit another offer, subject to the existing rescue tag rules. The Neon migration is `db/migrations/20261231_public_offer_submission_retry.sql`.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.

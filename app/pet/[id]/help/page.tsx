@@ -39,6 +39,7 @@ function OfferHelpForm({ animalId, requestedType, returnValue }: { animalId: str
   const { returnTo, urgentHref, urgentLabel } = animalListingNavigation(returnValue);
   const profilePath = withAnimalReturn(`/pet/${encodeURIComponent(animalId)}`, returnTo);
   const request = useRef<AbortController | null>(null);
+  const submissionKey = useRef<string | null>(null);
   const unavailableHeading = useRef<HTMLHeadingElement>(null);
   const [animal, setAnimal] = useState<Animal | null>(null);
   const [loading, setLoading] = useState(Boolean(animalId));
@@ -46,7 +47,8 @@ function OfferHelpForm({ animalId, requestedType, returnValue }: { animalId: str
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [statusUrl, setStatusUrl] = useState("");
-  const [statusEmailSent, setStatusEmailSent] = useState(false);
+  const [statusEmailSent, setStatusEmailSent] = useState<boolean | null>(null);
+  const [replayed, setReplayed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
   const [accountChecked, setAccountChecked] = useState(false);
@@ -119,11 +121,12 @@ function OfferHelpForm({ animalId, requestedType, returnValue }: { animalId: str
 
     try {
       const form = new FormData(event.currentTarget);
+      submissionKey.current ??= crypto.randomUUID();
       const response = await fetch(`/api/public/animals/${encodeURIComponent(animalId)}/offers`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal,
-        body: JSON.stringify(Object.fromEntries(form)),
+        body: JSON.stringify({ ...Object.fromEntries(form), submissionKey: submissionKey.current }),
       });
       if (signal.aborted) return;
       if (response.status === 404 || response.status === 410) {
@@ -144,12 +147,13 @@ function OfferHelpForm({ animalId, requestedType, returnValue }: { animalId: str
         const url = new URL("/offer-status", window.location.origin);
         url.hash = data.statusToken;
         setStatusUrl(url.toString());
-        setStatusEmailSent(data.emailSent === true);
+        setStatusEmailSent(typeof data.emailSent === "boolean" ? data.emailSent : null);
       }
+      setReplayed(data.replayed === true);
       setSubmitted(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
-      if (!signal.aborted) setError("We couldn’t confirm whether your submission went through. Your entries are still here. Check for a confirmation before sending again.");
+      if (!signal.aborted) setError("We couldn’t confirm whether your submission went through. Your entries are still here. Send again to recover the original confirmation if it was saved.");
     } finally {
       request.current = null;
       if (!signal.aborted) setSubmitting(false);
@@ -179,6 +183,7 @@ function OfferHelpForm({ animalId, requestedType, returnValue }: { animalId: str
         <section style={{ ...panel, background: COLORS.mint }}>
           <p style={eyebrow}>{tagWasSubmitted ? "Tag request sent" : "Offer sent"}</p>
           <h1 style={title}>{tagWasSubmitted ? `Your rescue tag request for ${name} was sent.` : `Thank you for offering to help ${name}.`}</h1>
+          {replayed ? <p style={body}>This submission was already saved. Here is the original confirmation.</p> : null}
           <p style={body}>{animal.organization.name} received your contact information and offer. Submitting an offer does not confirm placement or transfer custody; the organization will contact you about next steps.</p>
           {statusUrl && (
             <div style={label}>
@@ -187,7 +192,7 @@ function OfferHelpForm({ animalId, requestedType, returnValue }: { animalId: str
                 <input value={statusUrl} type="text" readOnly style={input} onFocus={(event) => event.currentTarget.select()} />
               </label>
               <span style={fieldHelp}>
-                {statusEmailSent ? "We emailed you this link. " : "We couldn’t email this link. Save it here. "}
+                {statusEmailSent === true ? "We emailed you this link. " : statusEmailSent === false ? "We couldn’t email this link. Save it here. " : "Save this link to check your offer later. "}
                 Anyone with the link can see the offer status. Keep it private.
               </span>
             </div>
