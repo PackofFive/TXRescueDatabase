@@ -48,6 +48,11 @@ export async function GET() {
             and activity.new_status = 'closed' and activity.note = 'Withdrawn by visitor'
         ) as withdrawn_by_visitor,
         exists (
+          select 1 from shelter_offer_activity activity
+          where activity.offer_id = offer.id and activity.action = 'status_changed'
+            and activity.new_status = 'closed' and activity.note = 'Closed without completion'
+        ) as closed_without_completion,
+        exists (
           select 1 from shelter_offer_activity closure
           where closure.offer_id = offer.id
             and closure.action = 'auto_closed_after_transfer'
@@ -115,9 +120,13 @@ export async function PATCH(request: NextRequest) {
     const offerId = typeof body?.offerId === "string" ? body.offerId : "";
     const status = typeof body?.status === "string" ? body.status : "";
     const action = body?.action === "save_note" ? "save_note" : "change_status";
+    const closeWithoutCompletion = body?.action === "close_without_completion";
     const note = typeof body?.note === "string" ? body.note.trim() : "";
     if (note.length > 1000 && body?.action === "withdraw_approval") {
       return NextResponse.json({ error: "Keep the withdrawal reason to 1,000 characters." }, { status: 400 });
+    }
+    if (closeWithoutCompletion && (status !== "closed" || note.length > 1000)) {
+      return NextResponse.json({ error: "Choose Closed and keep the private reason to 1,000 characters." }, { status: 400 });
     }
     if (!offerId) {
       return NextResponse.json({ error: "Choose a valid offer." }, { status: 400 });
@@ -150,6 +159,11 @@ export async function PATCH(request: NextRequest) {
             and activity.new_status = 'closed' and activity.note = 'Withdrawn by visitor'
         ) as withdrawn_by_visitor,
         exists (
+          select 1 from shelter_offer_activity activity
+          where activity.offer_id = offer.id and activity.action = 'status_changed'
+            and activity.new_status = 'closed' and activity.note = 'Closed without completion'
+        ) as closed_without_completion,
+        exists (
           select 1 from shelter_offer_activity closure
           where closure.offer_id = offer.id
             and closure.action = 'auto_closed_after_transfer'
@@ -173,6 +187,12 @@ export async function PATCH(request: NextRequest) {
     }
     if (action === "change_status" && currentRows[0].withdrawn_by_visitor) {
       return NextResponse.json({ error: "The visitor withdrew this offer. A new offer is needed." }, { status: 409 });
+    }
+    if (action === "change_status" && currentRows[0].closed_without_completion) {
+      if (closeWithoutCompletion && currentRows[0].status === "closed") {
+        return NextResponse.json({ offer: { id: offerId, status: "closed" }, closedWithoutCompletion: true });
+      }
+      return NextResponse.json({ error: "This offer closed without completion. A new offer is needed." }, { status: 409 });
     }
     if (action === "change_status" && currentRows[0].placed_with_another_rescue) {
       return NextResponse.json({ error: "This request closed after the animal transferred to another rescue and cannot be reopened." }, { status: 409 });
@@ -225,8 +245,13 @@ export async function PATCH(request: NextRequest) {
     if (withdrawing && (current.offer_type !== "tag_request" || current.status !== "accepted" || status !== "reviewing")) {
       return NextResponse.json({ error: "Only a tag awaiting transfer can have its approval withdrawn." }, { status: 409 });
     }
-    const helpCompleted = current.offer_type !== "tag_request" && current.status === "accepted" && status === "closed";
-    const activityNote = withdrawing ? note || null : helpCompleted ? "Help completed" : null;
+    if (closeWithoutCompletion && (current.offer_type === "tag_request" || current.status !== "accepted")) {
+      return NextResponse.json({ error: "Only help offers that are moving forward can be closed without completing." }, { status: 409 });
+    }
+    const helpCompleted = !closeWithoutCompletion && current.offer_type !== "tag_request" && current.status === "accepted" && status === "closed";
+    const activityNote = closeWithoutCompletion ? "Closed without completion"
+      : withdrawing ? note || null : helpCompleted ? "Help completed" : null;
+    const privateReason = closeWithoutCompletion ? note : "";
     if (current.status === status) return NextResponse.json({ offer: { id: offerId, status } });
 
     const [updated] = await sql`
@@ -240,10 +265,25 @@ export async function PATCH(request: NextRequest) {
         select id, ${orgId}::uuid, ${session.id}::uuid, 'status_changed', ${current.status}, status, ${activityNote}
         from changed
         returning id, offer_id, action, previous_status, new_status, note, created_at
+      ), private_reason as (
+        insert into shelter_offer_activity (offer_id, org_id, actor_user_id, action, note)
+        select offer_id, ${orgId}::uuid, ${session.id}::uuid, 'note_added', ${privateReason}::text
+        from recorded where ${privateReason}::text <> ''
+        returning id, offer_id, action, previous_status, new_status, note, created_at
       )
-      select row_to_json(changed) as offer, row_to_json(recorded) as activity
+      select row_to_json(changed) as offer, row_to_json(recorded) as activity,
+        row_to_json(private_reason) as private_activity
       from changed join recorded on recorded.offer_id = changed.id
+      left join private_reason on private_reason.offer_id = changed.id
     `;
+    if (!updated && closeWithoutCompletion) {
+      const [closed] = await sql`
+        select 1 from shelter_offer_activity
+        where offer_id = ${offerId}::uuid and org_id = ${orgId}::uuid
+          and action = 'status_changed' and new_status = 'closed' and note = 'Closed without completion'
+      `;
+      if (closed) return NextResponse.json({ offer: { id: offerId, status: "closed" }, closedWithoutCompletion: true });
+    }
     if (!updated) {
       return NextResponse.json({ error: "This offer changed while you were reviewing it. Refresh and try again." }, { status: 409 });
     }
@@ -273,13 +313,18 @@ export async function PATCH(request: NextRequest) {
           animalName: current.animal_name,
           origin: request.nextUrl.origin,
           token: await createVisitorOfferStatusToken(offerId),
-          event: helpCompleted ? "help_completed" : status,
+          event: closeWithoutCompletion ? "closed_without_completion" : helpCompleted ? "help_completed" : status,
         });
       } catch {
         emailSent = false;
       }
     }
-    return NextResponse.json({ offer: updated.offer, activity: { ...updated.activity, actor_email: session.email }, emailSent, helpCompleted });
+    return NextResponse.json({
+      offer: updated.offer,
+      activity: { ...updated.activity, actor_email: session.email },
+      privateActivity: updated.private_activity ? { ...updated.private_activity, actor_email: session.email } : null,
+      emailSent, helpCompleted, closedWithoutCompletion: closeWithoutCompletion,
+    });
   } catch (error) {
     if (error instanceof AuthError) return NextResponse.json({ error: error.message }, { status: error.status });
     return NextResponse.json({ error: "The offer could not be updated." }, { status: 500 });

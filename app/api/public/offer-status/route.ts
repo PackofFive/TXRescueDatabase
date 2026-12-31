@@ -27,6 +27,11 @@ export async function POST(request: NextRequest) {
           where activity.offer_id = offer.id and activity.action = 'status_changed'
             and activity.new_status = 'closed' and activity.note = 'Listing resolved'
         ) then 'listing_resolved'
+        when offer.status = 'closed' and exists (
+          select 1 from shelter_offer_activity activity
+          where activity.offer_id = offer.id and activity.action = 'status_changed'
+            and activity.new_status = 'closed' and activity.note = 'Closed without completion'
+        ) then 'closed_without_completion'
         when offer.status = 'closed' and (
           select activity.note = 'Help completed' and activity.new_status = 'closed'
           from shelter_offer_activity activity

@@ -15,6 +15,7 @@ type Offer = ShelterPickupOffer & {
   placed_with_another_rescue: boolean;
   withdrawn_by_rescue: boolean;
   withdrawn_by_visitor: boolean;
+  closed_without_completion: boolean;
   listing_resolved: boolean;
   urgent_listing_published: boolean | null;
   requesting_organization_name: string | null;
@@ -39,11 +40,17 @@ export default function ShelterOffersPage() {
   const [filter, setFilter] = useState<Filter>("needs_action");
   const [waitingOnly, setWaitingOnly] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [withdrawal, setWithdrawal] = useState<{ id: string; reason: string } | null>(null);
+  const [decision, setDecision] = useState<{
+    id: string;
+    action: "withdraw_approval" | "close_without_completion";
+    note: string;
+  } | null>(null);
   const [workingId, setWorkingId] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [completedOffer, setCompletedOffer] = useState<Pick<Offer, "id" | "animal_id"> | null>(null);
+  const [closedOffer, setClosedOffer] = useState<(Pick<Offer, "id" | "animal_id"> & {
+    withoutCompletion: boolean;
+  }) | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -148,31 +155,37 @@ export default function ShelterOffersPage() {
         .sort(compareShelterTagApprovals)
     : queues[filter];
 
-  async function update(id: string, status: string, withdrawalReason?: string) {
-    if (["declined", "closed"].includes(status)) {
+  async function update(id: string, status: string, details?: NonNullable<typeof decision>) {
+    if (!details && ["declined", "closed"].includes(status)) {
       const action = status === "declined" ? "decline this offer" : "close this offer";
       if (!window.confirm(`Are you sure you want to ${action}? The record will remain in history.`)) return;
     }
-    setWorkingId(id); setError(""); setMessage(""); setCompletedOffer(null);
+    setWorkingId(id); setError(""); setMessage(""); setClosedOffer(null);
     try {
       const response = await fetch("/api/shelter-express/offers", {
         method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ offerId: id, status, ...(withdrawalReason === undefined ? {} : { action: "withdraw_approval", note: withdrawalReason }) }),
+        body: JSON.stringify({ offerId: id, status, ...(details ? { action: details.action, note: details.note } : {}) }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "The offer could not be updated.");
       setOffers((rows) => rows.map((row) => row.id === id ? {
         ...row,
         status,
+        closed_without_completion: data.closedWithoutCompletion === true || row.closed_without_completion,
         approved_at: row.offer_type === "tag_request" && status === "accepted"
           ? data.activity?.created_at ?? row.approved_at : row.approved_at,
       } : row));
-      if (data.activity) setActivities((rows) => [data.activity, ...rows]);
+      if (data.activity) setActivities((rows) => data.privateActivity
+        ? [data.privateActivity, data.activity, ...rows]
+        : [data.activity, ...rows]);
       const savedOffer = offers.find((offer) => offer.id === id);
       const isTag = savedOffer?.offer_type === "tag_request";
-      if (data.helpCompleted && savedOffer) setCompletedOffer(savedOffer);
-      if (withdrawalReason !== undefined) setWithdrawal(null);
-      const savedMessage = withdrawalReason !== undefined
+      if ((data.helpCompleted || data.closedWithoutCompletion) && savedOffer) {
+        setClosedOffer({ ...savedOffer, withoutCompletion: data.closedWithoutCompletion === true });
+      }
+      if (details) setDecision(null);
+      const savedMessage = data.closedWithoutCompletion ? "Closed without completion. The offer is in Closed."
+        : details?.action === "withdraw_approval"
         ? "Approval withdrawn. The request is back under review."
         : data.helpCompleted ? "Help completed. The offer is in Closed."
         : isTag && status === "accepted" ? "Tag approved. The rescue can coordinate pickup and confirm receipt." : statusMessage(status);
@@ -185,7 +198,7 @@ export default function ShelterOffersPage() {
   }
 
   async function saveNote(id: string) {
-    setWorkingId(id); setError(""); setMessage(""); setCompletedOffer(null);
+    setWorkingId(id); setError(""); setMessage(""); setClosedOffer(null);
     try {
       const response = await fetch("/api/shelter-express/offers", {
         method: "PATCH", headers: { "Content-Type": "application/json" },
@@ -207,9 +220,11 @@ export default function ShelterOffersPage() {
     {error ? <div role="alert" style={{ ...notice, color: "#B93A2E", background: "#FBE3DA" }}>{error}</div> : null}
     {message ? <div style={{ ...notice, background: C.mint }}>
       <div role="status">{message}</div>
-      {completedOffer ? <div style={actions}>
-        <a href={`/shelter-express/offers?offerId=${encodeURIComponent(completedOffer.id)}`} style={secondary}>View closed offer</a>
-        <a href={`/shelter-express/animals/${encodeURIComponent(completedOffer.animal_id)}#urgent-help-needed`} style={secondary}>Review help needed</a>
+      {closedOffer ? <div style={actions}>
+        <a href={`/shelter-express/offers?offerId=${encodeURIComponent(closedOffer.id)}`} style={secondary}>View closed offer</a>
+        {closedOffer.withoutCompletion
+          ? <a href={otherHelpOffersHref(closedOffer.animal_id)} style={secondary}>Review other offers</a>
+          : <a href={`/shelter-express/animals/${encodeURIComponent(closedOffer.animal_id)}#urgent-help-needed`} style={secondary}>Review help needed</a>}
       </div> : null}
     </div> : null}
 
@@ -272,6 +287,8 @@ export default function ShelterOffersPage() {
     <div style={{ display: "grid", gap: 14 }}>{visibleOffers.map((offer) => {
       const isTag = offer.offer_type === "tag_request";
       const coordinatingHelp = !isTag && offer.status === "accepted" && !offer.transfer_completed_at;
+      const showCloseForm = decision?.id === offer.id;
+      const withoutCompletion = decision?.action === "close_without_completion";
       const showWithdrawalFollowUp = isTag && offer.withdrawn_by_rescue && offer.status === "closed"
         && !offer.transfer_completed_at && !offer.listing_resolved && typeof offer.urgent_listing_published === "boolean";
       const legacyRescue = isTag ? offer.household_info?.match(/^Rescue organization: ([^\n]+)(?:\n\n|$)/) : null;
@@ -279,7 +296,7 @@ export default function ShelterOffersPage() {
       const background = legacyRescue ? offer.household_info?.slice(legacyRescue[0].length).trim() : offer.household_info;
 
       return <article key={offer.id} style={card}>
-        <div style={cardHeader}><div><div style={offerType}>{labelFor(offer.offer_type)}</div><h2 style={animalName}>{offer.animal_name}</h2>{isTag && rescueName ? <p style={submitted}><strong>Requesting rescue:</strong> {rescueName}</p> : null}<p style={submitted}>Submitted {new Date(offer.created_at).toLocaleDateString()}</p>{offer.transfer_completed_at?<p style={submitted}>Transfer completed {new Date(offer.transfer_completed_at).toLocaleString()}</p>:null}</div><span style={{ ...badge, background: offer.status === "accepted" ? C.mint : C.pink }}>{offer.transfer_completed_at?"Transferred":offer.listing_resolved?"Listing resolved":offer.withdrawn_by_rescue?"Withdrawn by rescue":offer.withdrawn_by_visitor?"Withdrawn by visitor":offer.placed_with_another_rescue?(isTag?"Placed with Another Rescue":"Closed after transfer"):offer.status==="accepted"&&offer.offer_type==="tag_request"?"Awaiting Rescue Confirmation":labelFor(offer.status)}</span></div>
+        <div style={cardHeader}><div><div style={offerType}>{labelFor(offer.offer_type)}</div><h2 style={animalName}>{offer.animal_name}</h2>{isTag && rescueName ? <p style={submitted}><strong>Requesting rescue:</strong> {rescueName}</p> : null}<p style={submitted}>Submitted {new Date(offer.created_at).toLocaleDateString()}</p>{offer.transfer_completed_at?<p style={submitted}>Transfer completed {new Date(offer.transfer_completed_at).toLocaleString()}</p>:null}</div><span style={{ ...badge, background: offer.status === "accepted" ? C.mint : C.pink }}>{offer.transfer_completed_at?"Transferred":offer.listing_resolved?"Listing resolved":offer.withdrawn_by_rescue?"Withdrawn by rescue":offer.withdrawn_by_visitor?"Withdrawn by visitor":offer.closed_without_completion?"Closed without completion":offer.placed_with_another_rescue?(isTag?"Placed with Another Rescue":"Closed after transfer"):offer.status==="accepted"&&offer.offer_type==="tag_request"?"Awaiting Rescue Confirmation":labelFor(offer.status)}</span></div>
         <div style={detailsGrid}><Detail label={isTag ? "Rescue contact" : "From"} value={offer.contact_name}/><Detail label="Location" value={[offer.city, offer.postal_code].filter(Boolean).join(" · ") || "Not provided"}/><Detail label={isTag ? "Proposed pickup timing" : "Availability"} value={offer.availability || "Not provided"}/>{isAwaitingShelterTransfer(offer) ? <Detail label="Approved at" value={offer.approved_at ? new Date(offer.approved_at).toLocaleString() : "Not recorded"}/> : null}<Detail label="Animal priority" value={offer.urgency ? labelFor(offer.urgency) : "Not marked"}/></div>
         {background ? <DetailPanel label={isTag ? "Additional rescue information" : "Household or relevant experience"} value={background}/> : null}
         {offer.message ? <DetailPanel label="Message" value={offer.message}/> : null}
@@ -308,29 +325,37 @@ export default function ShelterOffersPage() {
               <a href={`/shelter-express/offers?animalId=${encodeURIComponent(offer.animal_id)}&kind=tag_request&view=needs_action`} style={secondary}>Review other rescue tags</a>
             </div>
           </> : null}
-        </div>:offer.withdrawn_by_visitor?<div style={completedTransfer}>The visitor withdrew their offer. This record remains in Closed.</div>:offer.placed_with_another_rescue?<div style={completedTransfer}><strong>{isTag?"This request closed when the animal transferred to another rescue.":"This help offer closed when the animal transferred to a rescue."}</strong><span>The record remains in Closed.</span></div>:<div style={workflow}>
+        </div>:offer.withdrawn_by_visitor?<div style={completedTransfer}>The visitor withdrew their offer. This record remains in Closed.</div>:offer.closed_without_completion?<div style={completedTransfer}>
+          <span>The shelter closed this offer without marking the help complete.</span>
+          <div style={actions}><a href={otherHelpOffersHref(offer.animal_id)} style={secondary}>Review other offers</a></div>
+        </div>:offer.placed_with_another_rescue?<div style={completedTransfer}><strong>{isTag?"This request closed when the animal transferred to another rescue.":"This help offer closed when the animal transferred to a rescue."}</strong><span>The record remains in Closed.</span></div>:<div style={workflow}>
           <div><strong style={{ color: C.navy }}>Review status</strong><div style={workflowHelp}>{coordinatingHelp ? "Contact the person who offered help to confirm the details. Close the offer when the help is complete." : helpForStatus(offer.status)}</div></div>
           <div style={workflowActions}>
             {offer.status === "new" ? <ActionButton label="Start review" onClick={() => void update(offer.id, "reviewing")} disabled={workingId === offer.id}/> : null}
             {["new", "reviewing"].includes(offer.status) ? <ActionButton label="Mark contacted" onClick={() => void update(offer.id, "contacted")} disabled={workingId === offer.id}/> : null}
             {actionStatuses.has(offer.status) ? <ActionButton label={isTag ? "Approve tag" : "Move forward"} onClick={() => void update(offer.id, "accepted")} disabled={workingId === offer.id} primary/> : null}
             {actionStatuses.has(offer.status) ? <ActionButton label="Decline" onClick={() => void update(offer.id, "declined")} disabled={workingId === offer.id} danger/> : null}
-            {coordinatingHelp ? <ActionButton label="Close completed offer" onClick={() => void update(offer.id, "closed")} disabled={workingId === offer.id}/> : null}
-            {offer.status === "accepted" && offer.offer_type === "tag_request" ? <ActionButton label="Withdraw approval" onClick={() => setWithdrawal({ id: offer.id, reason: "" })} disabled={workingId === offer.id || withdrawal?.id === offer.id} danger/> : null}
+            {coordinatingHelp ? <>
+              <ActionButton label="Close completed offer" onClick={() => void update(offer.id, "closed")} disabled={workingId === offer.id || showCloseForm}/>
+              <ActionButton label="Close without completing" onClick={() => setDecision({ id: offer.id, action: "close_without_completion", note: "" })} disabled={workingId === offer.id || showCloseForm}/>
+            </> : null}
+            {offer.status === "accepted" && offer.offer_type === "tag_request" ? <ActionButton label="Withdraw approval" onClick={() => setDecision({ id: offer.id, action: "withdraw_approval", note: "" })} disabled={workingId === offer.id || showCloseForm} danger/> : null}
             {closedStatuses.has(offer.status) ? <ActionButton label="Reopen review" onClick={() => void update(offer.id, "reviewing")} disabled={workingId === offer.id}/> : null}
           </div>
         </div>}
-        {withdrawal?.id === offer.id ? <form style={privateBody} onSubmit={(event) => {
+        {showCloseForm && decision ? <form style={privateBody} onSubmit={(event) => {
           event.preventDefault();
-          void update(offer.id, "reviewing", withdrawal.reason);
+          void update(offer.id, withoutCompletion ? "closed" : "reviewing", decision);
         }}>
-          <p>This returns the request to review and lets other eligible rescues request a tag while the listing is public.</p>
-          <label style={noteLabel}>Private withdrawal reason (optional)
-            <textarea style={noteInput} maxLength={1000} rows={3} value={withdrawal.reason} onChange={(event) => setWithdrawal({ id: offer.id, reason: event.target.value })}/>
+          <p>{withoutCompletion
+            ? "This closes the offer and emails the visitor. The reason stays in private shelter activity."
+            : "This returns the request to review and lets other eligible rescues request a tag while the listing is public."}</p>
+          <label style={noteLabel}>{withoutCompletion ? "Private closure reason (optional)" : "Private withdrawal reason (optional)"}
+            <textarea style={noteInput} maxLength={1000} rows={3} value={decision.note} onChange={(event) => setDecision({ ...decision, note: event.target.value })}/>
           </label>
           <div style={actions}>
-            <button type="button" style={secondary} disabled={Boolean(workingId)} onClick={() => setWithdrawal(null)}>Cancel withdrawal</button>
-            <button type="submit" style={primary} disabled={Boolean(workingId)}>Confirm withdrawal</button>
+            <button type="button" style={secondary} disabled={Boolean(workingId)} onClick={() => setDecision(null)}>{withoutCompletion ? "Cancel" : "Cancel withdrawal"}</button>
+            <button type="submit" style={primary} disabled={Boolean(workingId)}>{withoutCompletion ? "Confirm closure" : "Confirm withdrawal"}</button>
           </div>
         </form> : null}
         <details style={privateSection}>
@@ -355,6 +380,10 @@ function Detail({ label, value }: { label: string; value: string }) { return <di
 function DetailPanel({ label, value }: { label: string; value: string }) { return <div style={messagePanel}><div style={detailLabel}>{label}</div><div style={{ marginTop: 5 }}>{value}</div></div>; }
 function ActionButton({ label, onClick, disabled, primary: isPrimary, danger }: { label: string; onClick: () => void; disabled: boolean; primary?: boolean; danger?: boolean }) { return <button type="button" onClick={onClick} disabled={disabled} style={{ ...secondary, ...(isPrimary ? primary : {}), ...(danger ? dangerButton : {}), cursor: disabled ? "wait" : "pointer" }}>{disabled ? "Saving…" : label}</button>; }
 function labelFor(value: string) { return value.replaceAll("_", " ").replace(/\b\w/g, (character) => character.toUpperCase()); }
+function otherHelpOffersHref(animalId: string) {
+  return `/shelter-express/offers?animalId=${encodeURIComponent(animalId)}&kind=help&view=needs_action`;
+}
+
 function helpOfferEmailHref(offer: Offer) {
   const helpType = urgentHelpTypes.find((option) => option.value === offer.offer_type)?.label ?? labelFor(offer.offer_type);
   const subject = `${helpType} offer for ${offer.animal_name}`.replace(/[\r\n]+/g, " ");
