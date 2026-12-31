@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { AuthError, requireEffectiveOrg } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { isShelterExpressOrganization } from "@/lib/organization-types";
+import { markShelterHelpCovered } from "@/lib/shelter-covered-help";
+import { isUrgentHelpType } from "@/lib/urgent-help";
 
 import { sendRescueTagDecisionEmail } from "@/lib/rescue-tag-email";
 import { deliverVisitorDecisionEmail, retryVisitorDecisionEmail } from "@/lib/shelter-visitor-decision-email";
@@ -10,6 +12,7 @@ import { shelterPickupDetails } from "@/lib/shelter-pickup-contact";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
+const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 async function requireShelterOrganization(orgId:string){
   const rows=await sql`select org_type from organizations where id=${orgId}::uuid limit 1`;
@@ -30,6 +33,13 @@ export async function GET() {
         case when visitor_email.decision_id is not null then json_build_object(
           'decisionId', visitor_email.decision_id, 'state', visitor_email.state, 'canRetry', visitor_email.can_retry
         ) end as visitor_email,
+        help_completion.id is not null as help_completed,
+        case when help_completion.org_id = ${orgId}::uuid and animal.current_org_id = ${orgId}::uuid
+          and animal.urgency in ('urgent', 'critical') and coalesce(animal.outcome_status, '') = ''
+          and offer.transfer_completed_at is null and offer.offer_type = any(animal.urgent_help_types)
+          then json_build_object('type', offer.offer_type, 'decisionId', help_completion.id,
+            'offerVersion', offer.updated_at::text, 'listingVersion', animal.updated_at::text)
+        end as coverable_help_need,
         case when offer.offer_type = 'tag_request' then (
           select max(activity.created_at)
           from shelter_offer_activity activity
@@ -82,6 +92,14 @@ export async function GET() {
         ) end as urgent_listing_published
       from animal_help_offers offer
       join animals animal on animal.id = offer.animal_id
+      left join lateral (
+        select id, org_id, action, new_status, note from shelter_offer_activity
+        where offer_id = offer.id and offer.status = 'closed' and offer.offer_type <> 'tag_request'
+          and action in ('status_changed', 'auto_closed_after_transfer')
+        order by created_at desc, id desc
+        limit 1
+      ) help_completion on help_completion.action = 'status_changed'
+        and help_completion.new_status = 'closed' and help_completion.note = 'Help completed'
       left join animal_transfer_events transfer on transfer.offer_id = offer.id
       left join shelter_current_visitor_decision_email visitor_email
         on visitor_email.offer_id = offer.id and visitor_email.org_id = ${orgId}::uuid
@@ -137,9 +155,25 @@ export async function PATCH(request: NextRequest) {
     if (!offerId) {
       return NextResponse.json({ error: "Choose a valid offer." }, { status: 400 });
     }
+    if (body?.action === "mark_help_covered") {
+      const { type, decisionId, offerVersion, listingVersion } = body.need ?? {};
+      if (!uuid.test(offerId) || typeof decisionId !== "string" || !uuid.test(decisionId)
+        || !isUrgentHelpType(type)
+        || ![offerVersion, listingVersion].every((value) => typeof value === "string" && value.length > 0 && value.length <= 60)) {
+        return NextResponse.json({ error: "Choose a current completed offer and a listed help need." }, { status: 400 });
+      }
+      const result = await markShelterHelpCovered(orgId, session.id, offerId, { type, decisionId, offerVersion, listingVersion });
+      if (!result) return NextResponse.json({
+        error: "The offer or listing has changed. Refresh to check the current help needs.",
+      }, { status: 409 });
+      return NextResponse.json({
+        listingVersion: result.listing_version,
+        activity: { ...result.activity, actor_email: session.email },
+      });
+    }
     if (body?.action === "retry_visitor_email") {
       const decisionId = typeof body.decisionId === "string" ? body.decisionId : "";
-      if (![offerId, decisionId].every((id) => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))) {
+      if (![offerId, decisionId].every((id) => uuid.test(id))) {
         return NextResponse.json({ error: "Choose a valid offer email." }, { status: 400 });
       }
       const visitorEmail = await retryVisitorDecisionEmail(orgId, offerId, decisionId);

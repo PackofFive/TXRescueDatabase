@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import type { CoverableHelpNeed } from "@/lib/shelter-covered-help";
 import type { VisitorDecisionEmail } from "@/lib/shelter-visitor-decision-email";
 import { isUrgentHelpType, urgentHelpTypes, type UrgentHelpType } from "@/lib/urgent-help";
 
@@ -17,6 +18,8 @@ type Offer = ShelterPickupOffer & {
   withdrawn_by_rescue: boolean;
   withdrawn_by_visitor: boolean;
   closed_without_completion: boolean;
+  help_completed: boolean;
+  coverable_help_need: CoverableHelpNeed | null;
   visitor_email: VisitorDecisionEmail | null;
   listing_resolved: boolean;
   urgent_listing_published: boolean | null;
@@ -174,6 +177,8 @@ export default function ShelterOffersPage() {
         ...row,
         status,
         closed_without_completion: data.closedWithoutCompletion === true || row.closed_without_completion,
+        help_completed: data.helpCompleted === true || (row.status === status && row.help_completed),
+        coverable_help_need: status === row.status ? row.coverable_help_need : null,
         visitor_email: data.visitorEmail ?? (status === row.status ? row.visitor_email : null),
         approved_at: row.offer_type === "tag_request" && status === "accepted"
           ? data.activity?.created_at ?? row.approved_at : row.approved_at,
@@ -198,6 +203,48 @@ export default function ShelterOffersPage() {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The offer could not be updated.");
     } finally { setWorkingId(""); }
+  }
+
+  async function markHelpCovered(offer: Offer) {
+    const need = offer.coverable_help_need;
+    const label = urgentHelpTypes.find((option) => option.value === need?.type)?.label;
+    if (!need || !label || workingId) return;
+    if (!window.confirm(`Mark ${label} covered for ${offer.animal_name}? This removes it from the listing’s help needs. Existing offers stay in their current queues.`)) return;
+
+    setWorkingId(offer.id);
+    setError("");
+    setMessage("");
+    setClosedOffer(null);
+    try {
+      const response = await fetch("/api/shelter-express/offers", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "mark_help_covered", offerId: offer.id, need }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        if (response.status === 409) {
+          setOffers((rows) => rows.map((row) =>
+            row.animal_id === offer.animal_id ? { ...row, coverable_help_need: null } : row
+          ));
+        }
+        throw new Error(data.error ?? "The help need could not be updated.");
+      }
+      setOffers((rows) => rows.map((row) => {
+        if (row.animal_id !== offer.animal_id || !row.coverable_help_need) return row;
+        return {
+          ...row,
+          coverable_help_need: row.coverable_help_need.type === need.type
+            ? null : { ...row.coverable_help_need, listingVersion: data.listingVersion },
+        };
+      }));
+      if (data.activity) setActivities((rows) => [data.activity, ...rows]);
+      setMessage(`${label} marked covered.`);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The help need could not be updated.");
+    } finally {
+      setWorkingId("");
+    }
   }
 
   async function retryVisitorEmail(offer: Offer) {
@@ -318,6 +365,7 @@ export default function ShelterOffersPage() {
     <div style={{ display: "grid", gap: 14 }}>{visibleOffers.map((offer) => {
       const isTag = offer.offer_type === "tag_request";
       const coordinatingHelp = !isTag && offer.status === "accepted" && !offer.transfer_completed_at;
+      const coverableLabel = urgentHelpTypes.find((option) => option.value === offer.coverable_help_need?.type)?.label;
       const showCloseForm = decision?.id === offer.id;
       const withoutCompletion = decision?.action === "close_without_completion";
       const showWithdrawalFollowUp = isTag && offer.withdrawn_by_rescue && offer.status === "closed"
@@ -327,7 +375,7 @@ export default function ShelterOffersPage() {
       const background = legacyRescue ? offer.household_info?.slice(legacyRescue[0].length).trim() : offer.household_info;
 
       return <article key={offer.id} style={card}>
-        <div style={cardHeader}><div><div style={offerType}>{labelFor(offer.offer_type)}</div><h2 style={animalName}>{offer.animal_name}</h2>{isTag && rescueName ? <p style={submitted}><strong>Requesting rescue:</strong> {rescueName}</p> : null}<p style={submitted}>Submitted {new Date(offer.created_at).toLocaleDateString()}</p>{offer.transfer_completed_at?<p style={submitted}>Transfer completed {new Date(offer.transfer_completed_at).toLocaleString()}</p>:null}</div><span style={{ ...badge, background: offer.status === "accepted" ? C.mint : C.pink }}>{offer.transfer_completed_at?"Transferred":offer.listing_resolved?"Listing resolved":offer.withdrawn_by_rescue?"Withdrawn by rescue":offer.withdrawn_by_visitor?"Withdrawn by visitor":offer.closed_without_completion?"Closed without completion":offer.placed_with_another_rescue?(isTag?"Placed with Another Rescue":"Closed after transfer"):offer.status==="accepted"&&offer.offer_type==="tag_request"?"Awaiting Rescue Confirmation":labelFor(offer.status)}</span></div>
+        <div style={cardHeader}><div><div style={offerType}>{labelFor(offer.offer_type)}</div><h2 style={animalName}>{offer.animal_name}</h2>{isTag && rescueName ? <p style={submitted}><strong>Requesting rescue:</strong> {rescueName}</p> : null}<p style={submitted}>Submitted {new Date(offer.created_at).toLocaleDateString()}</p>{offer.transfer_completed_at?<p style={submitted}>Transfer completed {new Date(offer.transfer_completed_at).toLocaleString()}</p>:null}</div><span style={{ ...badge, background: offer.status === "accepted" ? C.mint : C.pink }}>{offer.transfer_completed_at?"Transferred":offer.listing_resolved?"Listing resolved":offer.withdrawn_by_rescue?"Withdrawn by rescue":offer.withdrawn_by_visitor?"Withdrawn by visitor":offer.closed_without_completion?"Closed without completion":offer.help_completed?"Help completed":offer.placed_with_another_rescue?(isTag?"Placed with Another Rescue":"Closed after transfer"):offer.status==="accepted"&&offer.offer_type==="tag_request"?"Awaiting Rescue Confirmation":labelFor(offer.status)}</span></div>
         <div style={detailsGrid}><Detail label={isTag ? "Rescue contact" : "From"} value={offer.contact_name}/><Detail label="Location" value={[offer.city, offer.postal_code].filter(Boolean).join(" · ") || "Not provided"}/><Detail label={isTag ? "Proposed pickup timing" : "Availability"} value={offer.availability || "Not provided"}/>{isAwaitingShelterTransfer(offer) ? <Detail label="Approved at" value={offer.approved_at ? new Date(offer.approved_at).toLocaleString() : "Not recorded"}/> : null}<Detail label="Animal priority" value={offer.urgency ? labelFor(offer.urgency) : "Not marked"}/></div>
         {background ? <DetailPanel label={isTag ? "Additional rescue information" : "Household or relevant experience"} value={background}/> : null}
         {offer.message ? <DetailPanel label="Message" value={offer.message}/> : null}
@@ -352,6 +400,7 @@ export default function ShelterOffersPage() {
           ) : !offer.withdrawn_by_rescue ? (
             <a href={`/shelter-express/animals/${offer.animal_id}`} style={secondary}>View urgent animal</a>
           ) : null}
+          {coverableLabel && <ActionButton label={`Mark ${coverableLabel} covered`} onClick={() => void markHelpCovered(offer)} disabled={Boolean(workingId)}/>}
           {!isTag && !offer.transfer_completed_at && !offer.listing_resolved && !offer.placed_with_another_rescue ? (
             <a href={`/shelter-express/animals/${offer.animal_id}#urgent-help-needed`} style={secondary}>Review help needed</a>
           ) : null}
