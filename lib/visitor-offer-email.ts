@@ -11,22 +11,28 @@ const statusMessage = {
   help_completed: "The shelter marked your help as complete. Thank you for helping.",
 };
 
-export async function sendVisitorOfferEmail({ to, animalName, origin, token, event }: {
+export async function sendVisitorOfferEmail({ to, animalName, origin, token, event, handoff }: {
   to: string;
   animalName: string;
   origin: string;
   token: string;
   event: keyof typeof statusMessage;
+  handoff?: { instructions: string; email: string | null };
 }): Promise<boolean> {
   const statusUrl = new URL("/offer-status", origin);
   statusUrl.hash = token;
   const subject = event === "received" ? "Pack of Five received your offer"
     : event === "listing_resolved" ? "Pack of Five listing resolved"
     : event === "closed_after_transfer" ? "Pack of Five offer closed after transfer"
-    : event === "closed_without_completion" ? "Pack of Five offer closed without completion" : "Pack of Five offer status updated";
+    : event === "closed_without_completion" ? "Pack of Five offer closed without completion"
+    : event === "accepted" ? "Pack of Five offer moving forward" : "Pack of Five offer status updated";
   const { sent } = await sendPlainTextEmail(to, subject, [
     `Your offer to help ${animalName}`,
     statusMessage[event],
+    ...(event === "accepted" && handoff ? [
+      handoff.instructions,
+      ...(handoff.email ? [`Shelter email: ${handoff.email}`] : []),
+    ] : []),
     `Check your offer status:\n${statusUrl.href}`,
     "Keep this link private. Anyone with it can see the offer status.",
   ].join("\n\n"));

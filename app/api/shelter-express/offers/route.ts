@@ -5,6 +5,7 @@ import { isShelterExpressOrganization } from "@/lib/organization-types";
 
 import { sendRescueTagDecisionEmail } from "@/lib/rescue-tag-email";
 import { sendVisitorOfferEmail } from "@/lib/visitor-offer-email";
+import { visitorOfferHandoff } from "@/lib/visitor-offer-handoff";
 import { shelterPickupDetails } from "@/lib/shelter-pickup-contact";
 
 export const runtime = "edge";
@@ -142,7 +143,7 @@ export async function PATCH(request: NextRequest) {
         coalesce(nullif(animal.public_name, ''), nullif(animal.name, ''), nullif(animal.temporary_name, ''), 'the animal') as animal_name,
         animal.temporary_name as shelter_animal_id, offer.availability,
         shelter.shelter_pickup_email, shelter.shelter_pickup_booking_url, shelter.shelter_pickup_instructions,
-        shelter.public_email as shelter_public_email,
+        case when shelter.archived_at is null then shelter.public_email end as shelter_public_email,
         exists (
           select 1 from shelter_offer_activity activity
           where activity.offer_id = offer.id and activity.action = 'status_changed'
@@ -314,6 +315,11 @@ export async function PATCH(request: NextRequest) {
           origin: request.nextUrl.origin,
           token: await createVisitorOfferStatusToken(offerId),
           event: closeWithoutCompletion ? "closed_without_completion" : helpCompleted ? "help_completed" : status,
+          handoff: status === "accepted" ? visitorOfferHandoff({
+            publicEmail: current.shelter_public_email,
+            animalName: current.animal_name,
+            offerType: current.offer_type,
+          }) : undefined,
         });
       } catch {
         emailSent = false;

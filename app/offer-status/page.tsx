@@ -21,6 +21,7 @@ export default function OfferStatusPage() {
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [canWithdraw, setCanWithdraw] = useState(false);
+  const [handoff, setHandoff] = useState<{ instructions: string; emailHref: string | null } | null>(null);
   const [working, setWorking] = useState(false);
   const [sent, setSent] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -44,6 +45,7 @@ export default function OfferStatusPage() {
         if (!response.ok) throw new Error(data.error);
         setStatus(statusLabels[data.status] ?? "Status unavailable");
         setCanWithdraw(data.canWithdraw === true);
+        setHandoff(data.handoff ?? null);
       } catch (reason) {
         if (!controller.signal.aborted) {
           setError(reason instanceof Error ? reason.message : "Offer status could not be loaded.");
@@ -82,6 +84,10 @@ export default function OfferStatusPage() {
       <h1>{confirming ? "Withdraw your offer" : "Offer status"}</h1>
       {error && <p role="alert">{error}</p>}
       {!error && (!confirming || status) && <p role="status">{status ?? "Loading offer status…"}</p>}
+      {!confirming && handoff && <section aria-label="Coordinate with the shelter">
+        <p>{handoff.instructions}</p>
+        {handoff.emailHref && <p><a href={handoff.emailHref}>Email the shelter</a></p>}
+      </section>}
       {!confirming && status && <p>Keep this link private. Anyone with the link can see this status.</p>}
       {confirming && !status && <p>Confirm to close your offer and notify the shelter.</p>}
       {actionError && <p role="alert">{actionError}</p>}
