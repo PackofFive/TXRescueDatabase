@@ -3,7 +3,7 @@
 import { UrgentAnimalCard, type UrgentAnimalCardData } from "@/app/components/UrgentAnimalCard";
 import { isUrgentHelpType, urgentHelpTypes } from "@/lib/urgent-help";
 
-import { deadlineSortValue } from "@/lib/urgent-deadline";
+import { comparePublicUrgentDeadlines, isUrgentDeadlineDueSoon } from "@/lib/urgent-deadline";
 
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -11,7 +11,7 @@ import { useSearchParams } from "next/navigation";
 type Animal = UrgentAnimalCardData & { id: string; organization_id: string };
 
 const unlistedCounty = "__unlisted";
-const filterKeys = ["q", "species", "county", "priority", "sort", "help"] as const;
+const filterKeys = ["q", "species", "county", "priority", "sort", "help", "dueSoon"] as const;
 type FilterKey = typeof filterKeys[number];
 
 function optionValue(label: string | null): string {
@@ -37,13 +37,16 @@ export default function UrgentShelterAnimalsPage() {
   const [error, setError] = useState("");
   const query = searchParams.get("q") ?? "";
   const deadlineSort = searchParams.get("sort") === "deadline";
+  const dueSoon = searchParams.get("dueSoon") === "1";
+  const tracksDeadlines = deadlineSort || dueSoon;
+  const [now, setNow] = useState(() => Date.now());
   const selectedPriority = searchParams.get("priority");
   const priority = selectedPriority === "critical" || selectedPriority === "urgent" ? selectedPriority : "all";
   const species = optionValue(searchParams.get("species"));
   const county = optionValue(searchParams.get("county"));
   const requestedHelp = searchParams.get("help");
   const help = isUrgentHelpType(requestedHelp) ? requestedHelp : "";
-  const filtersActive = Boolean(query || deadlineSort || priority !== "all" || species || county || help);
+  const filtersActive = Boolean(query || tracksDeadlines || priority !== "all" || species || county || help);
 
   function updateFilters(changes: Partial<Record<FilterKey, string>>) {
     const url = new URL(window.location.href);
@@ -77,6 +80,14 @@ export default function UrgentShelterAnimalsPage() {
     return () => controller.abort();
   }, [organizationId]);
 
+  useEffect(() => {
+    if (!tracksDeadlines) return;
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = window.setInterval(tick, 30_000);
+    return () => window.clearInterval(timer);
+  }, [tracksDeadlines]);
+
   const speciesOptions = useMemo(() => listingOptions(animals.map((animal) => animal.species)), [animals]);
   const countyOptions = useMemo(() => listingOptions(animals.map((animal) => animal.organization_county)), [animals]);
   const hasUnlistedCounty = animals.some((animal) => !optionValue(animal.organization_county));
@@ -90,12 +101,13 @@ export default function UrgentShelterAnimalsPage() {
         && (!species || optionValue(animal.species) === species)
         && (!county || listingCounty === county)
         && (!help || animal.urgent_help_types?.includes(help))
+        && (!dueSoon || isUrgentDeadlineDueSoon(animal.urgent_deadline_at, now))
         && (!needle || searchable.some((value) => value?.toLowerCase().includes(needle)));
     });
     return deadlineSort
-      ? matches.sort((first, second) => deadlineSortValue(first.urgent_deadline_at) - deadlineSortValue(second.urgent_deadline_at))
+      ? matches.sort((first, second) => comparePublicUrgentDeadlines(first.urgent_deadline_at, second.urgent_deadline_at, now))
       : matches;
-  }, [animals, priority, query, deadlineSort, species, county, help]);
+  }, [animals, priority, query, deadlineSort, species, county, help, dueSoon, now]);
   const listUrl = `/urgent-animals${searchParams.size ? `?${searchParams.toString()}` : ""}`;
   const shelterName = organizationId ? animals[0]?.organization_name : null;
 
@@ -126,11 +138,15 @@ export default function UrgentShelterAnimalsPage() {
         <option value="">All help types</option>
         {urgentHelpTypes.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select>
+      <label style={deadlineFilter}>
+        <input type="checkbox" checked={dueSoon} onChange={(event) => updateFilters({ dueSoon: event.target.checked ? "1" : "" })}/>
+        Due in the next 24 hours
+      </label>
       <div style={filters}>
         {(["all", "critical", "urgent"] as const).map((value) => <button key={value} type="button" aria-pressed={priority === value} onClick={() => updateFilters({ priority: value === "all" ? "" : value })} style={{ ...filterButton, background: priority === value ? C.navy : C.white, color: priority === value ? C.white : C.navy }}>{value === "all" ? "All" : value[0].toUpperCase() + value.slice(1)}</button>)}
       </div>
       {filtersActive ? <button type="button" style={filterButton}
-        onClick={() => updateFilters({ q: "", species: "", county: "", priority: "", sort: "", help: "" })}>
+        onClick={() => updateFilters({ q: "", species: "", county: "", priority: "", sort: "", help: "", dueSoon: "" })}>
         Clear filters
       </button> : null}
     </div>
@@ -152,6 +168,7 @@ const tools: React.CSSProperties = { display: "flex", gap: 10, alignItems: "cent
 const input: React.CSSProperties = { flex: "1 1 330px", minWidth: 0, padding: "12px 14px", border: `1px solid ${C.border}`, borderRadius: 8, fontSize: 15 };
 const filters: React.CSSProperties = { display: "flex", gap: 7, flexWrap: "wrap" };
 const filterButton: React.CSSProperties = { padding: "9px 13px", border: `1px solid ${C.border}`, borderRadius: 999, fontWeight: 800, cursor: "pointer" };
+const deadlineFilter: React.CSSProperties = { ...filterButton, display: "inline-flex", alignItems: "center", gap: 6 };
 const count: React.CSSProperties = { color: C.muted, fontSize: 13 };
 const grid: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 310px), 1fr))", gap: 16, marginTop: 14 };
 const empty: React.CSSProperties = { padding: 22, marginTop: 15, background: C.mint, border: `1px solid ${C.border}`, color: C.navy };

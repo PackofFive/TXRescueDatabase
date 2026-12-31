@@ -20,6 +20,26 @@ export function deadlineSortValue(value: string | null | undefined): number {
   return Number.isFinite(time) ? time : Infinity;
 }
 
+export function isUrgentDeadlineDueSoon(value: string | null | undefined, now: number): boolean {
+  const deadline = deadlineSortValue(value);
+  return deadline > now && deadline <= now + 24 * 60 * 60 * 1000;
+}
+
+export function comparePublicUrgentDeadlines(
+  first: string | null | undefined,
+  second: string | null | undefined,
+  now: number,
+): number {
+  const firstTime = deadlineSortValue(first);
+  const secondTime = deadlineSortValue(second);
+  const firstPassed = firstTime <= now;
+  const secondPassed = secondTime <= now;
+
+  if (firstPassed !== secondPassed) return firstPassed ? 1 : -1;
+  if (firstTime === secondTime) return 0;
+  return firstPassed ? secondTime - firstTime : firstTime - secondTime;
+}
+
 type UrgentDeadlineListing = {
   urgency: string | null;
   public_share_enabled: boolean;
@@ -38,6 +58,5 @@ export function isPublishedUrgentDeadlinePassed(animal: UrgentDeadlineListing, n
 }
 
 export function isPublishedUrgentDeadlineDueSoon(animal: UrgentDeadlineListing, now: number): boolean {
-  const deadline = deadlineSortValue(animal.urgent_deadline_at);
-  return isPublishedUrgentListing(animal) && deadline > now && deadline <= now + 24 * 60 * 60 * 1000;
+  return isPublishedUrgentListing(animal) && isUrgentDeadlineDueSoon(animal.urgent_deadline_at, now);
 }
