@@ -1,6 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import {
+  canReviewShelterOffer,
+  isActiveAcceptedShelterOffer,
+  isBackupShelterHelpOffer,
+  isOpenShelterOffer,
+  shelterOfferNeedsAction,
+} from "@/lib/shelter-offer-queues";
 import type { CoverableHelpNeed } from "@/lib/shelter-covered-help";
 import type { VisitorDecisionEmail } from "@/lib/shelter-visitor-decision-email";
 import { isUrgentHelpType, urgentHelpTypes, type UrgentHelpType } from "@/lib/urgent-help";
@@ -29,14 +36,9 @@ type Offer = ShelterPickupOffer & {
 };
 type Activity = { id: string; offer_id: string; action: string; previous_status: string | null; new_status: string | null; note: string | null; created_at: string; actor_email: string };
 type OfferKind = "all" | "tag_request" | "help";
-type Filter = "needs_action" | "open" | "all" | "accepted" | "transferred" | "closed";
+type Filter = "needs_action" | "open" | "backup" | "all" | "accepted" | "transferred" | "closed";
 
 const C = { navy: "#1E3A5F", coral: "#E85C56", muted: "#4A5D75", border: "#DCE4EC", mint: "#DCF0E8", pink: "#F2D6DC" };
-const actionStatuses = new Set(["new", "reviewing", "contacted"]);
-function isOpenOffer(offer: Offer) {
-  return !offer.transfer_completed_at && (actionStatuses.has(offer.status) || offer.status === "accepted");
-}
-
 const closedStatuses = new Set(["declined", "closed"]);
 
 export default function ShelterOffersPage() {
@@ -78,7 +80,10 @@ export default function ShelterOffersPage() {
     } else if (requestedKind === "tag_request" || requestedKind === "help") {
       setKind(requestedKind);
     }
-    if (["needs_action", "open", "all", "accepted", "transferred", "closed"].includes(requestedView ?? "")) {
+    if (requestedView === "backup") {
+      setKind("help");
+      setFilter("backup");
+    } else if (["needs_action", "open", "all", "accepted", "transferred", "closed"].includes(requestedView ?? "")) {
       setFilter(requestedView as Filter);
     }
     fetch("/api/shelter-express/offers", { cache: "no-store" })
@@ -101,7 +106,8 @@ export default function ShelterOffersPage() {
             setAnimalId("");
             setFilter(linked.transfer_completed_at ? "transferred"
               : closedStatuses.has(linked.status) ? "closed"
-                : linked.status === "accepted" ? "accepted" : "needs_action");
+                : isBackupShelterHelpOffer(linked) ? "backup"
+                  : linked.status === "accepted" ? "accepted" : "needs_action");
           }
         }
         setActivities(data.activities ?? []);
@@ -148,10 +154,11 @@ export default function ShelterOffersPage() {
   }
 
   const queues = useMemo(() => ({
-    needs_action: matchingOffers.filter((offer) => actionStatuses.has(offer.status)),
-    open: matchingOffers.filter(isOpenOffer),
+    needs_action: matchingOffers.filter(shelterOfferNeedsAction),
+    open: matchingOffers.filter(isOpenShelterOffer),
+    backup: matchingOffers.filter(isBackupShelterHelpOffer),
     all: matchingOffers,
-    accepted: matchingOffers.filter((offer) => offer.status === "accepted" && !offer.transfer_completed_at),
+    accepted: matchingOffers.filter(isActiveAcceptedShelterOffer),
     transferred: matchingOffers.filter((offer) => Boolean(offer.transfer_completed_at)),
     closed: matchingOffers.filter((offer) => closedStatuses.has(offer.status)),
   }), [matchingOffers]);
@@ -215,7 +222,7 @@ export default function ShelterOffersPage() {
     const need = offer.coverable_help_need;
     const label = urgentHelpTypes.find((option) => option.value === need?.type)?.label;
     if (!need || !label || workingId) return;
-    if (!window.confirm(`Mark ${label} covered for ${offer.animal_name}? This removes it from the listing’s help needs. Existing offers stay in their current queues.`)) return;
+    if (!window.confirm(`Mark ${label} covered for ${offer.animal_name}? This removes it from the listing’s help needs. Open offers for this need stay open under Backup help offers.`)) return;
 
     setWorkingId(offer.id);
     setError("");
@@ -318,8 +325,10 @@ export default function ShelterOffersPage() {
         <button key={key} type="button" aria-pressed={kind === key} onClick={() => {
           setKind(key);
           updateFilterUrl("kind", key === "all" ? "" : key);
-          if (key === "tag_request") selectHelpType("");
-          else if (waitingOnly) selectWaitingOnly(false);
+          if (key === "tag_request") {
+            selectHelpType("");
+            if (filter === "backup") selectView("needs_action");
+          } else if (waitingOnly) selectWaitingOnly(false);
           if (key === "help" && filter === "transferred") selectView("needs_action");
         }} style={{ ...filterButton, ...(kind === key ? activeFilterButton : {}) }}>{label}</button>
       )}
@@ -354,7 +363,7 @@ export default function ShelterOffersPage() {
     </section>
 
     <section aria-label="Offer filters" style={filterPanel}>
-      {([["needs_action", "Needs action"], ["open", "Open offers"], ["all", "All"], ["accepted", kind === "tag_request" ? "Awaiting transfer" : kind === "help" ? "Moving forward" : "Approved or moving forward"], ["transferred", "Transferred"], ["closed", "Closed"]] as Array<[Filter, string]>).filter(([key]) => kind !== "help" || key !== "transferred").map(([key, label]) =>
+      {([["needs_action", "Needs action"], ["open", "Open offers"], ["backup", "Backup help offers"], ["all", "All"], ["accepted", kind === "tag_request" ? "Awaiting transfer" : kind === "help" ? "Moving forward" : "Approved or moving forward"], ["transferred", "Transferred"], ["closed", "Closed"]] as Array<[Filter, string]>).filter(([key]) => (kind !== "help" || key !== "transferred") && (kind !== "tag_request" || key !== "backup")).map(([key, label]) =>
         <button key={key} type="button" aria-pressed={filter === key} onClick={() => selectView(key)} style={{ ...filterButton, ...(filter === key ? activeFilterButton : {}) }}>{label} ({queues[key].length})</button>
       )}
     </section>
@@ -385,7 +394,7 @@ export default function ShelterOffersPage() {
 
       return <article key={offer.id} style={card}>
         <div style={cardHeader}><div><div style={offerType}>{labelFor(offer.offer_type)}</div><h2 style={animalName}>{offer.animal_name}</h2>{isTag && rescueName ? <p style={submitted}><strong>Requesting rescue:</strong> {rescueName}</p> : null}<p style={submitted}>Submitted {new Date(offer.created_at).toLocaleDateString()}</p>{offer.transfer_completed_at?<p style={submitted}>Transfer completed {new Date(offer.transfer_completed_at).toLocaleString()}</p>:null}</div><span style={{ ...badge, background: offer.status === "accepted" ? C.mint : C.pink }}>{offer.transfer_completed_at?"Transferred":offer.listing_resolved?"Listing resolved":offer.withdrawn_by_rescue?"Withdrawn by rescue":offer.withdrawn_by_visitor?"Withdrawn by visitor":offer.closed_without_completion?"Closed without completion":offer.help_completed?"Help completed":offer.placed_with_another_rescue?(isTag?"Placed with Another Rescue":"Closed after transfer"):offer.status==="accepted"&&offer.offer_type==="tag_request"?"Awaiting Rescue Confirmation":labelFor(offer.status)}</span></div>
-        {coveredLabel && isOpenOffer(offer) && <p style={messagePanel}><strong>{coveredLabel} already covered</strong></p>}
+        {coveredLabel && isBackupShelterHelpOffer(offer) && <p style={messagePanel}><strong>{coveredLabel} already covered</strong></p>}
         <div style={detailsGrid}><Detail label={isTag ? "Rescue contact" : "From"} value={offer.contact_name}/><Detail label="Location" value={[offer.city, offer.postal_code].filter(Boolean).join(" · ") || "Not provided"}/><Detail label={isTag ? "Proposed pickup timing" : "Availability"} value={offer.availability || "Not provided"}/>{isAwaitingShelterTransfer(offer) ? <Detail label="Approved at" value={offer.approved_at ? new Date(offer.approved_at).toLocaleString() : "Not recorded"}/> : null}<Detail label="Animal priority" value={offer.urgency ? labelFor(offer.urgency) : "Not marked"}/></div>
         {background ? <DetailPanel label={isTag ? "Additional rescue information" : "Household or relevant experience"} value={background}/> : null}
         {offer.message ? <DetailPanel label="Message" value={offer.message}/> : null}
@@ -437,8 +446,8 @@ export default function ShelterOffersPage() {
           <div style={workflowActions}>
             {offer.status === "new" ? <ActionButton label="Start review" onClick={() => void update(offer.id, "reviewing")} disabled={workingId === offer.id}/> : null}
             {["new", "reviewing"].includes(offer.status) ? <ActionButton label="Mark contacted" onClick={() => void update(offer.id, "contacted")} disabled={workingId === offer.id}/> : null}
-            {actionStatuses.has(offer.status) ? <ActionButton label={isTag ? "Approve tag" : "Move forward"} onClick={() => void update(offer.id, "accepted")} disabled={workingId === offer.id} primary/> : null}
-            {actionStatuses.has(offer.status) ? <ActionButton label="Decline" onClick={() => void update(offer.id, "declined")} disabled={workingId === offer.id} danger/> : null}
+            {canReviewShelterOffer(offer) ? <ActionButton label={isTag ? "Approve tag" : "Move forward"} onClick={() => void update(offer.id, "accepted")} disabled={workingId === offer.id} primary/> : null}
+            {canReviewShelterOffer(offer) ? <ActionButton label="Decline" onClick={() => void update(offer.id, "declined")} disabled={workingId === offer.id} danger/> : null}
             {coordinatingHelp ? <>
               <ActionButton label="Close completed offer" onClick={() => void update(offer.id, "closed")} disabled={workingId === offer.id || showCloseForm}/>
               <ActionButton label="Close without completing" onClick={() => setDecision({ id: offer.id, action: "close_without_completion", note: "" })} disabled={workingId === offer.id || showCloseForm}/>
