@@ -16,13 +16,13 @@ export function UrgentHelpFields({ value, onChange }: {
   </fieldset>;
 }
 
-export function UrgentHelpNeeds({ value, offerPath }: { value?: string[] | null; offerPath?: string }) {
+export function UrgentHelpNeeds({ value, offerHref }: { value?: string[] | null; offerHref?: (type: UrgentHelpType) => string }) {
   const matches = urgentHelpTypes.filter((option) => value?.includes(option.value));
   if (!matches.length) return null;
   return <p style={{ display: "flex", flexWrap: "wrap", gap: "6px 12px", alignItems: "baseline" }}>
     <strong>Help needed</strong>
-    {matches.map((option) => offerPath
-      ? <a key={option.value} href={`${offerPath}?type=${option.value}`}>Offer {option.label.toLowerCase()}</a>
+    {matches.map((option) => offerHref
+      ? <a key={option.value} href={offerHref(option.value)}>Offer {option.label.toLowerCase()}</a>
       : <span key={option.value}>{option.label}</span>)}
   </p>;
 }

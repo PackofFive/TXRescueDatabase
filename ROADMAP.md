@@ -186,6 +186,8 @@ Unpublish temporarily in Shelter Express confirms that the listing and photo wil
 
 Unavailable public animal profiles offer links to urgent shelter animals and adoptable pets without exposing listing details. A link from a filtered urgent list preserves its filters when returning, and a temporary load failure offers Retry on the same profile. Local checks covered recovery after a server or network failure, generic unavailable responses, and external return links falling back to the urgent list. Cloudflare deployed `c8505f2`. The private Quick Add draft’s public URL showed no animal details, photo, or offer actions. Back to urgent shelter animals restored the search, urgency, deadline sort, and help filters. No Neon migration is required.
 
+Public help and rescue tag forms preserve the urgent-list return filters through the profile and form. Unavailable listings show a generic closed form with a route back to urgent listings. An interrupted submission preserves entries and re-enables the form with a message that delivery could not be confirmed. No Neon migration is required.
+
 ## Private tools on the shared directory
 
 Directory search follow-up deployed through Cloudflare in GitHub commit `dfc6e21`. A live no-results search with all three filters set confirmed that Clear search and filters cleared the fields and URL parameters, restored all 583 listings, and returned keyboard focus to Search organizations. TypeScript passed. No Neon migration was required.

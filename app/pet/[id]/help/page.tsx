@@ -2,8 +2,9 @@
 
 import { isUrgentHelpType } from "@/lib/urgent-help";
 
-import { FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
+import { animalListingNavigation, withAnimalReturn } from "@/lib/public-animal-navigation";
 import { isShelterExpressOrganization } from "@/lib/organization-types";
 
 type Animal = {
@@ -30,9 +31,18 @@ const COLORS = {
 export default function OfferHelpPage() {
   const params = useParams();
   const searchParams = useSearchParams();
-  const animalId = params?.id as string;
+  const animalId = typeof params?.id === "string" ? params.id : "";
+  return <OfferHelpForm key={animalId} animalId={animalId} requestedType={searchParams.get("type")} returnValue={searchParams.get("returnTo")}/>;
+}
+
+function OfferHelpForm({ animalId, requestedType, returnValue }: { animalId: string; requestedType: string | null; returnValue: string | null }) {
+  const { returnTo, urgentHref, urgentLabel } = animalListingNavigation(returnValue);
+  const profilePath = withAnimalReturn(`/pet/${encodeURIComponent(animalId)}`, returnTo);
+  const request = useRef<AbortController | null>(null);
+  const unavailableHeading = useRef<HTMLHeadingElement>(null);
   const [animal, setAnimal] = useState<Animal | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(animalId));
+  const [loadProblem, setLoadProblem] = useState<"unavailable" | "failed" | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [statusUrl, setStatusUrl] = useState("");
@@ -40,7 +50,6 @@ export default function OfferHelpPage() {
   const [error, setError] = useState<string | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
   const [accountChecked, setAccountChecked] = useState(false);
-  const requestedType = searchParams.get("type");
   const initialType = isUrgentHelpType(requestedType) ? requestedType : "";
   const [offerType, setOfferType] = useState(initialType);
   const shelterAnimal = isShelterExpressOrganization(animal?.organization.type);
@@ -48,15 +57,31 @@ export default function OfferHelpPage() {
 
   useEffect(() => {
     if (!animalId) return;
-    fetch(`/api/public/animals/${encodeURIComponent(animalId)}`, { cache: "no-store" })
+    const controller = new AbortController();
+    const { signal } = controller;
+    fetch(`/api/public/animals/${encodeURIComponent(animalId)}`, { cache: "no-store", signal })
       .then(async (response) => {
+        if (signal.aborted) return;
+        if (!response.ok) {
+          setLoadProblem(response.status === 404 || response.status === 410 ? "unavailable" : "failed");
+          return;
+        }
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "This animal profile is not available.");
-        setAnimal(data.animal);
+        if (!signal.aborted) {
+          if (data?.animal) setAnimal(data.animal);
+          else setLoadProblem("failed");
+        }
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "This animal profile is not available."))
-      .finally(() => setLoading(false));
+      .catch(() => { if (!signal.aborted) setLoadProblem("failed"); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => controller.abort();
   }, [animalId]);
+
+  useEffect(() => () => request.current?.abort(), []);
+
+  useEffect(() => {
+    if (!loading && loadProblem) unavailableHeading.current?.focus();
+  }, [loading, loadProblem]);
 
   useEffect(() => {
     fetch("/api/auth/me", { cache: "no-store" })
@@ -85,47 +110,63 @@ export default function OfferHelpPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!animal || request.current || submitted) return;
+    const controller = new AbortController();
+    request.current = controller;
+    const { signal } = controller;
     setSubmitting(true);
     setError(null);
 
-    const form = new FormData(event.currentTarget);
-    const response = await fetch(`/api/public/animals/${encodeURIComponent(animalId)}/offers`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        offerType: form.get("offerType"),
-        organizationName: form.get("organizationName"),
-        contactName: form.get("contactName"),
-        contactEmail: form.get("contactEmail"),
-        contactPhone: form.get("contactPhone"),
-        city: form.get("city"),
-        postalCode: form.get("postalCode"),
-        availability: form.get("availability"),
-        householdInfo: form.get("householdInfo"),
-        message: form.get("message"),
-      }),
-    });
-    const data = await response.json().catch(() => ({}));
-    setSubmitting(false);
-
-    if (!response.ok) {
-      setError(data.error || "Your offer could not be submitted. Please try again.");
-      return;
+    try {
+      const form = new FormData(event.currentTarget);
+      const response = await fetch(`/api/public/animals/${encodeURIComponent(animalId)}/offers`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal,
+        body: JSON.stringify(Object.fromEntries(form)),
+      });
+      if (signal.aborted) return;
+      if (response.status === 404 || response.status === 410) {
+        setAnimal(null);
+        setLoadProblem("unavailable");
+        return;
+      }
+      const data = await response.json().catch(() => null);
+      if (signal.aborted) return;
+      if (response.status >= 500 || (response.ok && !data?.offer?.id)) {
+        throw new Error("Submission not confirmed");
+      }
+      if (!response.ok) {
+        setError(data?.error || "Your offer could not be submitted. Please try again.");
+        return;
+      }
+      if (typeof data.statusToken === "string") {
+        const url = new URL("/offer-status", window.location.origin);
+        url.hash = data.statusToken;
+        setStatusUrl(url.toString());
+        setStatusEmailSent(data.emailSent === true);
+      }
+      setSubmitted(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch {
+      if (!signal.aborted) setError("We couldn’t confirm whether your submission went through. Your entries are still here. Check for a confirmation before sending again.");
+    } finally {
+      request.current = null;
+      if (!signal.aborted) setSubmitting(false);
     }
-    if (typeof data.statusToken === "string") {
-      const url = new URL("/offer-status", window.location.origin);
-      url.hash = data.statusToken;
-      setStatusUrl(url.toString());
-      setStatusEmailSent(data.emailSent === true);
-    }
-    setSubmitted(true);
-    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  if (loading) return <main style={page}><p>Loading…</p></main>;
+  if (loading) return <main style={page}><p role="status">Loading offer form…</p></main>;
 
   if (!animal) {
-    return <main style={page}><h1 style={title}>Profile unavailable</h1><p style={body}>{error}</p><a href="/adoptable" style={link}>Browse animals</a></main>;
+    return <main style={page}>
+      <h1 ref={unavailableHeading} tabIndex={-1} style={title}>{loadProblem === "failed" ? "Couldn’t load the offer form" : "Profile unavailable"}</h1>
+      <p style={body}>{loadProblem === "failed" ? "The offer form couldn’t be loaded right now." : "This listing is no longer accepting offers or rescue tag requests."}</p>
+      <div style={recoveryLinks}>
+        <a href={urgentHref} style={primaryLink}>{urgentLabel}</a>
+        <a href="/adoptable" style={link}>Browse adoptable pets</a>
+      </div>
+    </main>;
   }
 
   const name = animal.name || "this animal";
@@ -153,7 +194,7 @@ export default function OfferHelpPage() {
           )}
           <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
             {tagWasSubmitted ? <a href="/portal/shelter-tags" style={primaryLink}>View Request in Shelter Tags</a> : null}
-            <a href={`/pet/${encodeURIComponent(animalId)}`} style={tagWasSubmitted ? link : primaryLink}>Return to {name}&apos;s profile</a>
+            <a href={profilePath} style={tagWasSubmitted ? link : primaryLink}>Return to {name}&apos;s profile</a>
           </div>
           {tagWasSubmitted ? <p style={{...fieldHelp,margin:0}}>Taking you to Shelter Tags…</p> : null}
         </section>
@@ -163,7 +204,7 @@ export default function OfferHelpPage() {
 
   return (
     <main style={page}>
-      <a href={`/pet/${encodeURIComponent(animalId)}`} style={link}>← Back to {name}&apos;s profile</a>
+      <a href={profilePath} style={link}>← Back to {name}&apos;s profile</a>
       <p style={{ ...eyebrow, marginTop: 24 }}>{offerType === "tag_request" ? "Rescue tag request" : "Offer foster care or help"}</p>
       <h1 style={title}>{isTagRequest ? `Request a rescue tag for ${name}` : `How can you help ${name}?`}</h1>
       <p style={body}>{isTagRequest
@@ -239,3 +280,5 @@ const fieldHelp: React.CSSProperties = { color: COLORS.muted, fontSize: 13, font
 const button: React.CSSProperties = { justifySelf: "start", padding: "13px 20px", border: 0, background: COLORS.navy, color: "#fff", font: "inherit", fontWeight: 800, cursor: "pointer" };
 const link: React.CSSProperties = { color: COLORS.navy, fontWeight: 800, textDecoration: "underline" };
 const primaryLink: React.CSSProperties = { ...button, display: "inline-block", textDecoration: "none", marginTop: 6 };
+
+const recoveryLinks: React.CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 16px" };

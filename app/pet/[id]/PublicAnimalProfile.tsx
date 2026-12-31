@@ -2,6 +2,8 @@
 
 import { UrgentHelpNeeds } from "@/app/components/UrgentHelpTypes";
 
+import { animalListingNavigation, withAnimalReturn } from "@/lib/public-animal-navigation";
+
 import { UrgentDeadline } from "@/app/components/UrgentDeadline";
 
 import { useEffect, useState } from "react";
@@ -56,26 +58,12 @@ type ProfileResult =
   | { id: string; status: "loaded"; animal: PublicAnimal }
   | { id: string; status: "unavailable" | "failed" };
 
-const urgentListPath = "/urgent-animals";
-const localOrigin = "https://packoffive.invalid";
-
-function getReturnUrl(value: string | null) {
-  if (!value?.startsWith("/") || value.startsWith("//") || /[\\\u0000-\u0020\u007f]/.test(value)) return null;
-  try {
-    const url = new URL(value, localOrigin);
-    return url.origin === localOrigin && !url.pathname.startsWith("//") ? url : null;
-  } catch {
-    return null;
-  }
-}
-
 export default function PublicAnimalPage() {
   const params = useParams();
   const searchParams = useSearchParams();
   const animalId = typeof params?.id === "string" ? params.id : "";
-  const returnUrl = getReturnUrl(searchParams.get("returnTo"));
-  const returnTo = returnUrl ? `${returnUrl.pathname}${returnUrl.search}${returnUrl.hash}` : null;
-  const urgentReturn = returnUrl?.pathname === urgentListPath || returnUrl?.pathname === `${urgentListPath}/`;
+  const { returnTo, urgentHref, urgentLabel } = animalListingNavigation(searchParams.get("returnTo"));
+  const offerHref = (type: string) => withAnimalReturn(`/pet/${encodeURIComponent(animalId)}/help?${new URLSearchParams({ type })}`, returnTo);
 
   const [result, setResult] = useState<ProfileResult | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -131,8 +119,8 @@ export default function PublicAnimalPage() {
       </p>
       <div style={recoveryActions}>
         {canRetry ? <button type="button" onClick={() => { setResult(null); setAttempt(value => value + 1); }} style={retryButton}>Retry</button> : null}
-        <a href={urgentReturn && returnTo ? returnTo : urgentListPath} style={canRetry ? secondaryButton : primaryButton}>
-          {urgentReturn ? "Back to urgent shelter animals" : "Browse urgent shelter animals"}
+        <a href={urgentHref} style={canRetry ? secondaryButton : primaryButton}>
+          {urgentLabel}
         </a>
         <a href="/adoptable" style={secondaryButton}>Browse adoptable pets</a>
       </div>
@@ -349,7 +337,7 @@ export default function PublicAnimalPage() {
           {!animal.outcome_status && isShelterExpressOrganization(animal.organization.type) && (
             <>
               <UrgentDeadline value={animal.urgent_deadline_at}/>
-              <UrgentHelpNeeds value={animal.urgent_help_types} offerPath={`/pet/${encodeURIComponent(animal.id)}/help`}/>
+              <UrgentHelpNeeds value={animal.urgent_help_types} offerHref={offerHref}/>
             </>
           )}
 
@@ -439,9 +427,7 @@ export default function PublicAnimalPage() {
             >
               {canRequestRescueTag && !animal.tag_pending ? (
                 <a
-                  href={`/pet/${encodeURIComponent(
-                    animal.id
-                  )}/help?type=tag_request`}
+                  href={offerHref("tag_request")}
                   style={primaryButton}
                 >
                   Request Rescue Tag
@@ -449,9 +435,7 @@ export default function PublicAnimalPage() {
               ) : null}
 
               <a
-                href={`/pet/${encodeURIComponent(
-                  animal.id
-                )}/help?type=foster`}
+                href={offerHref("foster")}
                 style={canRequestRescueTag && !animal.tag_pending ? secondaryButton : primaryButton}
               >
                 Offer Foster / Other Help
