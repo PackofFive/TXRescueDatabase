@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { AuthError, requireEffectiveOrg } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { isShelterExpressOrganization } from "@/lib/organization-types";
-import { markShelterHelpCovered } from "@/lib/shelter-covered-help";
+import { coveredHelpActivityNotes, markShelterHelpCovered } from "@/lib/shelter-covered-help";
 import { isUrgentHelpType } from "@/lib/urgent-help";
 
 import { sendRescueTagDecisionEmail } from "@/lib/rescue-tag-email";
@@ -40,6 +40,20 @@ export async function GET() {
           then json_build_object('type', offer.offer_type, 'decisionId', help_completion.id,
             'offerVersion', offer.updated_at::text, 'listingVersion', animal.updated_at::text)
         end as coverable_help_need,
+        case when animal.current_org_id = ${orgId}::uuid
+          and animal.urgency in ('urgent', 'critical') and coalesce(animal.outcome_status, '') = ''
+          and offer.transfer_completed_at is null
+          and not coalesce(offer.offer_type = any(animal.urgent_help_types), false)
+        then exists (
+          select 1
+          from animal_help_offers completed_offer
+          join shelter_offer_activity activity on activity.offer_id = completed_offer.id
+          where completed_offer.animal_id = offer.animal_id
+            and completed_offer.offer_type = offer.offer_type and completed_offer.status = 'closed'
+            and coalesce(completed_offer.source_org_id, animal.current_org_id) = ${orgId}::uuid
+            and activity.org_id = ${orgId}::uuid and activity.action = 'note_added'
+            and activity.note = (${JSON.stringify(coveredHelpActivityNotes)}::jsonb ->> offer.offer_type)
+        ) else false end as help_need_covered,
         case when offer.offer_type = 'tag_request' then (
           select max(activity.created_at)
           from shelter_offer_activity activity

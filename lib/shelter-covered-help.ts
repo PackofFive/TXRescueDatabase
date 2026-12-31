@@ -8,14 +8,18 @@ export type CoverableHelpNeed = {
   listingVersion: string;
 };
 
+export const coveredHelpActivityNotes = Object.fromEntries(
+  urgentHelpTypes.map(({ value, label }) => [value, `${label} marked covered on the urgent listing.`]),
+) as Record<UrgentHelpType, string>;
+
 export async function markShelterHelpCovered(
   orgId: string,
   actorId: string,
   offerId: string,
   need: CoverableHelpNeed,
 ) {
-  const label = urgentHelpTypes.find((option) => option.value === need.type)?.label;
-  if (!label) return null;
+  const activityNote = coveredHelpActivityNotes[need.type];
+  if (!activityNote) return null;
 
   const [result] = await sql`
     with completed_offer as (
@@ -48,7 +52,7 @@ export async function markShelterHelpCovered(
     ), recorded as (
       insert into shelter_offer_activity (offer_id, org_id, actor_user_id, action, note)
       select offer_id, ${orgId}::uuid, ${actorId}::uuid, 'note_added',
-        ${`${label} marked covered on the urgent listing.`}
+        ${activityNote}
       from changed
       returning id, offer_id, action, previous_status, new_status, note, created_at
     )

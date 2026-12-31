@@ -20,6 +20,7 @@ type Offer = ShelterPickupOffer & {
   closed_without_completion: boolean;
   help_completed: boolean;
   coverable_help_need: CoverableHelpNeed | null;
+  help_need_covered: boolean;
   visitor_email: VisitorDecisionEmail | null;
   listing_resolved: boolean;
   urgent_listing_published: boolean | null;
@@ -28,10 +29,14 @@ type Offer = ShelterPickupOffer & {
 };
 type Activity = { id: string; offer_id: string; action: string; previous_status: string | null; new_status: string | null; note: string | null; created_at: string; actor_email: string };
 type OfferKind = "all" | "tag_request" | "help";
-type Filter = "needs_action" | "all" | "accepted" | "transferred" | "closed";
+type Filter = "needs_action" | "open" | "all" | "accepted" | "transferred" | "closed";
 
 const C = { navy: "#1E3A5F", coral: "#E85C56", muted: "#4A5D75", border: "#DCE4EC", mint: "#DCF0E8", pink: "#F2D6DC" };
 const actionStatuses = new Set(["new", "reviewing", "contacted"]);
+function isOpenOffer(offer: Offer) {
+  return !offer.transfer_completed_at && (actionStatuses.has(offer.status) || offer.status === "accepted");
+}
+
 const closedStatuses = new Set(["declined", "closed"]);
 
 export default function ShelterOffersPage() {
@@ -73,7 +78,7 @@ export default function ShelterOffersPage() {
     } else if (requestedKind === "tag_request" || requestedKind === "help") {
       setKind(requestedKind);
     }
-    if (["needs_action", "all", "accepted", "transferred", "closed"].includes(requestedView ?? "")) {
+    if (["needs_action", "open", "all", "accepted", "transferred", "closed"].includes(requestedView ?? "")) {
       setFilter(requestedView as Filter);
     }
     fetch("/api/shelter-express/offers", { cache: "no-store" })
@@ -144,6 +149,7 @@ export default function ShelterOffersPage() {
 
   const queues = useMemo(() => ({
     needs_action: matchingOffers.filter((offer) => actionStatuses.has(offer.status)),
+    open: matchingOffers.filter(isOpenOffer),
     all: matchingOffers,
     accepted: matchingOffers.filter((offer) => offer.status === "accepted" && !offer.transfer_completed_at),
     transferred: matchingOffers.filter((offer) => Boolean(offer.transfer_completed_at)),
@@ -231,11 +237,12 @@ export default function ShelterOffersPage() {
         throw new Error(data.error ?? "The help need could not be updated.");
       }
       setOffers((rows) => rows.map((row) => {
-        if (row.animal_id !== offer.animal_id || !row.coverable_help_need) return row;
+        if (row.animal_id !== offer.animal_id) return row;
         return {
           ...row,
-          coverable_help_need: row.coverable_help_need.type === need.type
-            ? null : { ...row.coverable_help_need, listingVersion: data.listingVersion },
+          help_need_covered: row.offer_type === need.type || row.help_need_covered,
+          coverable_help_need: row.coverable_help_need && row.coverable_help_need.type !== need.type
+            ? { ...row.coverable_help_need, listingVersion: data.listingVersion } : null,
         };
       }));
       if (data.activity) setActivities((rows) => [data.activity, ...rows]);
@@ -347,7 +354,7 @@ export default function ShelterOffersPage() {
     </section>
 
     <section aria-label="Offer filters" style={filterPanel}>
-      {([["needs_action", "Needs action"], ["all", "All"], ["accepted", kind === "tag_request" ? "Awaiting transfer" : kind === "help" ? "Moving forward" : "Approved or moving forward"], ["transferred", "Transferred"], ["closed", "Closed"]] as Array<[Filter, string]>).filter(([key]) => kind !== "help" || key !== "transferred").map(([key, label]) =>
+      {([["needs_action", "Needs action"], ["open", "Open offers"], ["all", "All"], ["accepted", kind === "tag_request" ? "Awaiting transfer" : kind === "help" ? "Moving forward" : "Approved or moving forward"], ["transferred", "Transferred"], ["closed", "Closed"]] as Array<[Filter, string]>).filter(([key]) => kind !== "help" || key !== "transferred").map(([key, label]) =>
         <button key={key} type="button" aria-pressed={filter === key} onClick={() => selectView(key)} style={{ ...filterButton, ...(filter === key ? activeFilterButton : {}) }}>{label} ({queues[key].length})</button>
       )}
     </section>
@@ -366,6 +373,8 @@ export default function ShelterOffersPage() {
       const isTag = offer.offer_type === "tag_request";
       const coordinatingHelp = !isTag && offer.status === "accepted" && !offer.transfer_completed_at;
       const coverableLabel = urgentHelpTypes.find((option) => option.value === offer.coverable_help_need?.type)?.label;
+      const coveredLabel = offer.help_need_covered
+        ? urgentHelpTypes.find((option) => option.value === offer.offer_type)?.label : undefined;
       const showCloseForm = decision?.id === offer.id;
       const withoutCompletion = decision?.action === "close_without_completion";
       const showWithdrawalFollowUp = isTag && offer.withdrawn_by_rescue && offer.status === "closed"
@@ -376,6 +385,7 @@ export default function ShelterOffersPage() {
 
       return <article key={offer.id} style={card}>
         <div style={cardHeader}><div><div style={offerType}>{labelFor(offer.offer_type)}</div><h2 style={animalName}>{offer.animal_name}</h2>{isTag && rescueName ? <p style={submitted}><strong>Requesting rescue:</strong> {rescueName}</p> : null}<p style={submitted}>Submitted {new Date(offer.created_at).toLocaleDateString()}</p>{offer.transfer_completed_at?<p style={submitted}>Transfer completed {new Date(offer.transfer_completed_at).toLocaleString()}</p>:null}</div><span style={{ ...badge, background: offer.status === "accepted" ? C.mint : C.pink }}>{offer.transfer_completed_at?"Transferred":offer.listing_resolved?"Listing resolved":offer.withdrawn_by_rescue?"Withdrawn by rescue":offer.withdrawn_by_visitor?"Withdrawn by visitor":offer.closed_without_completion?"Closed without completion":offer.help_completed?"Help completed":offer.placed_with_another_rescue?(isTag?"Placed with Another Rescue":"Closed after transfer"):offer.status==="accepted"&&offer.offer_type==="tag_request"?"Awaiting Rescue Confirmation":labelFor(offer.status)}</span></div>
+        {coveredLabel && isOpenOffer(offer) && <p style={messagePanel}><strong>{coveredLabel} already covered</strong></p>}
         <div style={detailsGrid}><Detail label={isTag ? "Rescue contact" : "From"} value={offer.contact_name}/><Detail label="Location" value={[offer.city, offer.postal_code].filter(Boolean).join(" · ") || "Not provided"}/><Detail label={isTag ? "Proposed pickup timing" : "Availability"} value={offer.availability || "Not provided"}/>{isAwaitingShelterTransfer(offer) ? <Detail label="Approved at" value={offer.approved_at ? new Date(offer.approved_at).toLocaleString() : "Not recorded"}/> : null}<Detail label="Animal priority" value={offer.urgency ? labelFor(offer.urgency) : "Not marked"}/></div>
         {background ? <DetailPanel label={isTag ? "Additional rescue information" : "Household or relevant experience"} value={background}/> : null}
         {offer.message ? <DetailPanel label="Message" value={offer.message}/> : null}
@@ -401,6 +411,11 @@ export default function ShelterOffersPage() {
             <a href={`/shelter-express/animals/${offer.animal_id}`} style={secondary}>View urgent animal</a>
           ) : null}
           {coverableLabel && <ActionButton label={`Mark ${coverableLabel} covered`} onClick={() => void markHelpCovered(offer)} disabled={Boolean(workingId)}/>}
+          {coveredLabel && offer.help_completed && (
+            <a href={`/shelter-express/offers?${new URLSearchParams({
+              animalId: offer.animal_id, kind: "help", help: offer.offer_type, view: "open",
+            })}`} style={secondary}>Review remaining {coveredLabel} offers</a>
+          )}
           {!isTag && !offer.transfer_completed_at && !offer.listing_resolved && !offer.placed_with_another_rescue ? (
             <a href={`/shelter-express/animals/${offer.animal_id}#urgent-help-needed`} style={secondary}>Review help needed</a>
           ) : null}
